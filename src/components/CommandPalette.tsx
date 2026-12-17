@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useNotes } from "../context/notes-context";
 import { NAV_ITEMS } from "./nav-items";
@@ -10,6 +10,13 @@ export default function CommandPalette() {
   const { notes, addNote } = useNotes();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
+  const open = useCallback(() => {
+    setQuery("");
+    setError("");
+    setIsOpen(true);
+    dialog.current?.showModal();
+  }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -20,12 +27,12 @@ export default function CommandPalette() {
         )
           return;
         e.preventDefault();
-        dialog.current?.showModal();
+        open();
       }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, []);
+  }, [open]);
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
@@ -38,26 +45,29 @@ export default function CommandPalette() {
     vv.addEventListener("resize", sync);
     return () => vv.removeEventListener("resize", sync);
   }, []);
-  const open = () => {
-    setQuery("");
-    setError("");
-    dialog.current?.showModal();
-  };
   const go = (to: string) => {
     dialog.current?.close();
     navigate(to);
   };
   const q = query.trim().toLowerCase();
+  const showNewNote = !q || q === "new note";
   const places = useMemo(
     () => NAV_ITEMS.filter((n) => n.label.toLowerCase().includes(q)),
     [q],
   );
   const hits = useMemo(
-    () =>
-      notes
-        .filter((n) => (n.title + " " + n.preview).toLowerCase().includes(q))
-        .slice(0, 30),
-    [notes, q],
+    () => {
+      if (!isOpen) return [];
+      const matches = [];
+      for (const note of notes) {
+        if (note.deleted_at) continue;
+        if (!q || (note.title + " " + note.preview).toLowerCase().includes(q))
+          matches.push(note);
+        if (matches.length === 30) break;
+      }
+      return matches;
+    },
+    [isOpen, notes, q],
   );
   return (
     <>
@@ -75,9 +85,33 @@ export default function CommandPalette() {
         </svg>
         <span className="sm:hidden">Search</span>
         <span className="hidden sm:inline">Search &amp; commands</span>
-        <kbd className="cmdk-trigger__kbd">⌘K</kbd>
+        <kbd className="cmdk-trigger__kbd">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
       </button>
-      <dialog ref={dialog} aria-label="Search and commands" className="cmdk">
+      <dialog
+        ref={dialog}
+        aria-label="Search and commands"
+        className="cmdk"
+        onClose={() => setIsOpen(false)}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+          const target = event.target as HTMLElement;
+          const input = event.currentTarget.querySelector("input");
+          const rows = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(".cmdk__row:enabled"));
+          if (target === input && event.key === "Enter" && q) {
+            event.preventDefault();
+            rows[0]?.click();
+            return;
+          }
+          if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+          event.preventDefault();
+          const index = rows.findIndex((row) => row === target);
+          if (index === -1) {
+            (event.key === "ArrowDown" ? rows[0] : rows.at(-1))?.focus();
+          } else {
+            (rows[index + (event.key === "ArrowDown" ? 1 : -1)] ?? input)?.focus();
+          }
+        }}
+      >
         <div className="cmdk__bar">
           <svg
             viewBox="0 0 24 24"
@@ -112,32 +146,36 @@ export default function CommandPalette() {
           </p>
         )}
         <div className="cmdk__results">
-          <p className="cmdk__group">Actions</p>
-          <button
-            type="button"
-            disabled={busy}
-            className="cmdk__row"
-            onClick={async () => {
-              setBusy(true);
-              try {
-                const n = await addNote({
-                  title: "",
-                  content: "",
-                  tags: [],
-                  notebook_id: null,
-                  is_pinned: false,
-                });
-                go(`/notes/${n.id}/edit`);
-              } catch {
-                setError("Could not create a note. Try again.");
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            <span className="cmdk__row-title">New note</span>
-            <span className="cmdk__row-meta">Blank page</span>
-          </button>
+          {showNewNote && (
+            <>
+              <p className="cmdk__group">Actions</p>
+              <button
+                type="button"
+                disabled={busy}
+                className="cmdk__row"
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    const n = await addNote({
+                      title: "",
+                      content: "",
+                      tags: [],
+                      notebook_id: null,
+                      is_pinned: false,
+                    });
+                    go(`/notes/${n.id}/edit`);
+                  } catch {
+                    setError("Could not create a note. Try again.");
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                <span className="cmdk__row-title">New note</span>
+                <span className="cmdk__row-meta">Blank page</span>
+              </button>
+            </>
+          )}
 
           {hits.length > 0 && <p className="cmdk__group">Notes</p>}
           {hits.map((n) => (
@@ -167,7 +205,7 @@ export default function CommandPalette() {
             </button>
           ))}
 
-          {q && places.length === 0 && hits.length === 0 && (
+          {q && !showNewNote && places.length === 0 && hits.length === 0 && (
             <p className="cmdk__empty">Nothing matched “{query.trim()}”.</p>
           )}
         </div>

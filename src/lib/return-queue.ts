@@ -1,3 +1,5 @@
+import { requireSupabase } from "./supabase";
+
 import type { Note } from "./types";
 import { addDays, dayKey } from "./rhythm";
 
@@ -215,7 +217,6 @@ export function mergeReturnSessions(local: ReturnSession, remote: ReturnSession)
 
 async function persistRemote(session: ReturnSession): Promise<void> {
   try {
-    const { requireSupabase } = await import("./supabase");
     const db = requireSupabase();
     const { data: auth } = await db.auth.getSession();
     const uid = auth.session?.user.id;
@@ -243,7 +244,6 @@ export async function loadReturnSessionSynced(
   key: string
 ): Promise<ReturnSession | null> {
   try {
-    const { requireSupabase } = await import("./supabase");
     const db = requireSupabase();
     const { data: auth } = await db.auth.getSession();
     if (!auth.session) return emptyReturnSession(key);
@@ -320,7 +320,6 @@ export async function listReturnSessions(
   untilKey: string
 ): Promise<ReturnHistoryRow[]> {
   try {
-    const { requireSupabase } = await import("./supabase");
     const db = requireSupabase();
     const { data: auth } = await db.auth.getSession();
     if (!auth.session) return [];
@@ -423,7 +422,6 @@ export async function countReturnSessionsBefore(
   beforeKey: string
 ): Promise<number | null> {
   try {
-    const { requireSupabase } = await import("./supabase");
     const db = requireSupabase();
     const { data: auth } = await db.auth.getSession();
     if (!auth.session) return null;
@@ -450,7 +448,6 @@ export async function clearReturnSessionsBefore(
   beforeKey: string
 ): Promise<number | null> {
   try {
-    const { requireSupabase } = await import("./supabase");
     const db = requireSupabase();
     const { data: auth } = await db.auth.getSession();
     if (!auth.session) return null;

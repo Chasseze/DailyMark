@@ -1,6 +1,8 @@
 import ConnectionStatus from "./ConnectionStatus";
 import CommandPalette from "./CommandPalette";
-import { useEffect } from "react";
+import { useAuth } from "../context/auth-context";
+import { FocusProvider } from "../context/FocusContext";
+import { NotesProvider } from "../context/NotesContext";
 import { Outlet, useLocation } from "react-router-dom";
 import BottomNav from "./BottomNav";
 import SideNav from "./SideNav";
@@ -8,16 +10,26 @@ import ReadAloudBar from "./ReadAloudBar";
 import MoodPicker from "./MoodPicker";
 import { useSpeechControls } from "../context/speech-context";
 import { useFocus } from "../context/focus-context";
-import { NOTES_MOODS } from "../lib/moods";
-import { prefetchAppRoutes } from "../lib/prefetch-routes";
-import { useMood } from "../context/mood-context";
+import { SpeechProvider } from "../context/SpeechContext";
+import { prefetchRoute } from "../lib/prefetch-routes";
 
 export default function Layout() {
+  const { user } = useAuth();
+  return (
+    <NotesProvider key={user?.id}>
+      <FocusProvider>
+        <SpeechProvider>
+          <Workspace />
+        </SpeechProvider>
+      </FocusProvider>
+    </NotesProvider>
+  );
+}
+
+function Workspace() {
   const { status, error } = useSpeechControls();
   const location = useLocation();
-  const { mood } = useMood();
   const { focus, setFocus } = useFocus();
-  const moodMeta = NOTES_MOODS.find((m) => m.id === mood) ?? NOTES_MOODS[0];
 
   const playerVisible = status !== "idle" || error !== null;
   const isNotesRoute = location.pathname === "/notes" || location.pathname.startsWith("/notes/");
@@ -27,8 +39,6 @@ export default function Layout() {
     location.pathname === "/visuals" || location.pathname.startsWith("/visuals/");
   const isEditing = /\/notes\/[^/]+\/edit\/?$/.test(location.pathname);
   const hideChrome = focus || isEditing;
-
-  useEffect(() => prefetchAppRoutes(), []);
 
   const sectionLabel = isNotesRoute
     ? "Notes"
@@ -42,10 +52,12 @@ export default function Layout() {
             ? "Daily"
             : location.pathname.startsWith("/settings")
               ? "Settings"
-              : "";
+              : "Desk";
 
   return (
     <div
+      onPointerDown={prefetchRoute}
+      onFocus={prefetchRoute}
       className={
         "app-shell min-h-screen w-full text-ink " +
         (focus ? "focus-mode" : "")
@@ -68,12 +80,9 @@ export default function Layout() {
                     <p className="truncate text-lg font-bold tracking-tight text-white lg:hidden">
                       DailyMark
                     </p>
-                    {sectionLabel && (
-                      <p className="truncate text-xs text-white/70 lg:text-sm lg:font-medium">
-                        {sectionLabel}
-                        <span className="hidden sm:inline"> · {moodMeta.blurb}</span>
-                      </p>
-                    )}
+                    <p className="truncate text-xs text-white/90 lg:text-sm lg:font-semibold">
+                      {sectionLabel}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -85,7 +94,7 @@ export default function Layout() {
       )}
 
       {focus && (
-        <div className="sticky top-0 z-40 flex justify-end px-4 py-2">
+        <div className="focus-exit sticky top-0 z-40 flex justify-end px-4 py-2">
           <button
             type="button"
             onClick={() => setFocus(false)}

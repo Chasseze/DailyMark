@@ -1,3 +1,5 @@
+import { requireSupabase, supabaseRest } from "./supabase";
+
 /**
  * Daily quiz — selection, categories and progress helpers. The question bank
  * lives in quiz-bank.ts; this file only decides which slice of it a given day
@@ -171,7 +173,6 @@ export type ProgressRead =
 
 export async function readProgress(key: string): Promise<ProgressRead> {
   try {
-    const { requireSupabase } = await import("./supabase");
     const db = requireSupabase();
     const { data: auth } = await db.auth.getSession();
     if (!auth.session) return { status: "empty" };
@@ -262,7 +263,6 @@ function progressRow(progress: QuizProgress, uid: string) {
 }
 
 async function writeProgress(progress: QuizProgress): Promise<void> {
-  const { requireSupabase } = await import("./supabase");
   const db = requireSupabase();
   const { data: auth } = await db.auth.getSession();
   const uid = auth.session?.user.id;
@@ -341,7 +341,6 @@ export async function flushProgressOnUnload(): Promise<void> {
   const queued = pendingSave;
   if (!queued) return;
   try {
-    const { requireSupabase, supabaseRest } = await import("./supabase");
     const { data: auth } = await requireSupabase().auth.getSession();
     const token = auth.session?.access_token;
     const uid = auth.session?.user.id;

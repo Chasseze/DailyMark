@@ -1,15 +1,12 @@
-import { useAuth } from "./context/auth-context";
 import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
-import Layout from "./components/Layout";
 import RequireAuth from "./components/RequireAuth";
 import SetupNotice from "./components/SetupNotice";
-import { FocusProvider } from "./context/FocusContext";
-import { NotesProvider } from "./context/NotesContext";
 import { isSupabaseConfigured } from "./lib/supabase";
 
 // Route-level code splitting keeps the login shell small; markdown editor and
 // notes pages only download when an authenticated session needs them.
+const Layout = lazy(() => import("./components/Layout"));
 const Login = lazy(() => import("./pages/Login"));
 const NotesWorkspace = lazy(() => import("./pages/NotesWorkspace"));
 const NotesEmptyPreview = lazy(() => import("./pages/NotesEmptyPreview"));
@@ -44,7 +41,6 @@ function RouteFallback() {
 }
 
 export default function App() {
-  const { user } = useAuth();
   if (!isSupabaseConfigured()) return <SetupNotice />;
 
   return (
@@ -58,15 +54,7 @@ export default function App() {
         {/* Providers sit inside the guard so they only fetch with a session,
             and unmount (dropping data) on sign-out. */}
         <Route element={<RequireAuth />}>
-          <Route
-            element={
-              <NotesProvider key={user?.id}>
-                <FocusProvider>
-                  <Layout />
-                </FocusProvider>
-              </NotesProvider>
-            }
-          >
+          <Route element={<Layout />}>
             <Route path="/" element={<Navigate to="/desk" replace />} />
             {/* Outside ThoughtsRoutes on purpose: the desk is the landing page,
                 and mounting the thoughts catalog here would put it back on the

@@ -429,10 +429,33 @@ html {
   background: color-mix(in oklab, var(--mood-surface) 65%, transparent);
 }
 
-.desk-recent-section {
-  margin-top: 0.75rem;
-  border-top: 1px solid var(--mood-line);
-  padding-top: 1.25rem;
+.desk .capture-bar {
+  min-height: 3.5rem;
+  padding: .375rem .375rem .375rem 1rem;
+  border-radius: 1rem;
+  background: var(--mood-surface);
+  box-shadow: 0 6px 24px color-mix(in oklab, var(--mood-ink) 5%, transparent);
+}
+.desk .capture-bar input { font-size: 1rem; }
+.capture-bar:has(input:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.capture-bar:has(input:focus-visible) input { outline: none; }
+
+.desk-prompt {
+  display: flex;
+  align-items: flex-start;
+  gap: .8rem;
+  padding: 1rem;
+  border: 1px solid var(--mood-line);
+  border-radius: 1rem;
+  background: var(--mood-surface);
+  transition: background-color .18s ease, border-color .18s ease;
+}
+.desk-prompt:hover, .desk-prompt:focus-visible {
+  border-color: var(--mood-line-strong);
+  background: var(--color-accent-soft);
 }
 
 /* Skip expensive blur when the user prefers reduced transparency, or on
@@ -525,7 +548,7 @@ html {
 .notes-masthead {
   background: var(--mood-masthead);
   color: #ffffff;
-  box-shadow: 0 10px 28px color-mix(in oklab, var(--mood-masthead) 35%, transparent);
+  box-shadow: 0 6px 18px color-mix(in oklab, var(--mood-masthead) 18%, transparent);
   animation: notesMastheadIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -548,31 +571,16 @@ html {
   letter-spacing: -0.015em;
 }
 
-/* The desk has no masthead from lg up — the rail runs the full height and the
-   page starts at the paper. The bar stays on a phone, where it carries the
-   wordmark and the mood picker and there is no rail to carry them. */
-@media (min-width: 1024px) {
-  :root[data-mood="ember"] .notes-masthead {
-    display: none;
-  }
-}
-
 /* The charcoal panel, with the curved outer edge from the reference. */
 :root[data-mood="ember"] .side-nav {
   background: #1c1c1e;
   border-right: 0;
-  border-radius: 0 2.75rem 2.75rem 0;
+  border-radius: 1rem 2.75rem 2.75rem 1rem;
   padding: 2rem 1rem 1.75rem;
-  margin-right: 1.25rem;
-  color: #8b8780;
-  /* The masthead is gone in this mood, so the panel runs the full height
-     rather than hanging below where the bar used to be. */
-  top: 0;
-  max-height: 100svh;
-  height: 100svh;
-}
-/* The rail is wide enough for the tagline to sit on one line. */
-:root[data-mood="ember"] .side-nav {
+  margin: 1rem 1.25rem 0 0;
+  color: #b7b4ad;
+  /* Keep search and the mood picker reachable above the rail. */
+  height: calc(100svh - 5.5rem);
   width: 15.5rem;
 }
 :root[data-mood="ember"] .side-nav .side-nav__wordmark {
@@ -585,7 +593,7 @@ html {
   display: block;
 }
 :root[data-mood="ember"] .side-nav a {
-  color: #8b8780;
+  color: #b7b4ad;
 }
 :root[data-mood="ember"] .side-nav a:hover {
   background: rgba(216, 185, 110, 0.08);
@@ -1483,7 +1491,7 @@ html {
   border: 1px solid oklch(1 0 0 / 0.25);
   padding: 0.05rem 0.3rem;
   font-family: var(--font-sans);
-  font-size: 0.68rem;
+  font-size: var(--text-xs);
   line-height: 1.4;
   color: oklch(1 0 0 / 0.85);
 }
@@ -2219,9 +2227,9 @@ html {
 .md-editor-input {
   margin: 0;
   border: 0;
-  padding: 1rem;
+  padding: clamp(1rem, 3vw, 1.75rem);
   font-family: var(--font-sans);
-  font-size: 0.875rem;
+  font-size: 1rem;
   font-weight: 400;
   line-height: 1.7;
   letter-spacing: normal;
@@ -2230,6 +2238,22 @@ html {
   word-break: normal;
   tab-size: 2;
   font-feature-settings: "ss01" on, "cv11" on;
+}
+
+.focus-mode:has(.note-editor) .focus-exit { display: none; }
+.focus-mode .note-view {
+  max-width: 48rem;
+  margin-inline: auto;
+}
+.focus-mode .note-view:has(.editor-preview-surface):has(.md-editor-input) { max-width: 100%; }
+.focus-mode .editor-writing-surface {
+  border-color: transparent;
+  background: transparent;
+}
+.focus-mode .md-mirror,
+.focus-mode .md-editor-input {
+  padding-inline: 0;
+  line-height: 1.85;
 }
 
 .md-mirror { color: var(--mood-ink); }

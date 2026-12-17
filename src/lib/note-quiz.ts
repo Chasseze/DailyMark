@@ -1,3 +1,5 @@
+import { requireSupabase } from "./supabase";
+
 /**
  * Quiz questions drawn from your own notes.
  *
@@ -201,7 +203,6 @@ export function buildNoteQuestions(
 /** Live notes with cloze candidates. Empty when offline or unauthenticated. */
 export async function loadNoteQuizPool(limit = 40): Promise<NoteQuizSource[]> {
   try {
-    const { requireSupabase } = await import("./supabase");
     const db = requireSupabase();
     const { data: auth } = await db.auth.getSession();
     if (!auth.session) return [];

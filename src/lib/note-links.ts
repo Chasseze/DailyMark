@@ -1,3 +1,5 @@
+import { requireSupabase } from "./supabase";
+
 /**
  * Inbound half of the wiki-link graph.
  *
@@ -24,7 +26,6 @@ interface BacklinkRow {
 /** Notes whose body links to this one. Empty when offline or unauthenticated. */
 export async function listBacklinks(noteId: string): Promise<Backlink[]> {
   try {
-    const { requireSupabase } = await import("./supabase");
     const db = requireSupabase();
     const { data: auth } = await db.auth.getSession();
     if (!auth.session) return [];

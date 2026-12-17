@@ -96,3 +96,88 @@ test("a stale client cannot overwrite another device", async ({ page }) => {
     .single();
   expect(data?.content).toBe("Newer device content");
 });
+
+test("undo during a pending save keeps the editor open and saves the undo", async ({ page }) => {
+  const title = page.getByLabel("Note title", { exact: true });
+  const original = await title.inputValue();
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/rest/v1/notes?*", async (route) => {
+    if (route.request().method() === "PATCH") await hold;
+    await route.continue();
+  });
+  const pending = page.waitForRequest((req) =>
+    req.method() === "PATCH" && req.url().includes("/rest/v1/notes?"),
+  );
+  await title.fill("Temporary edit");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await pending;
+  await title.fill(original);
+  release();
+  await expect(page.getByRole("button", { name: "Done", exact: true })).toBeEnabled();
+  await expect(title).toHaveValue(original);
+  await page.reload();
+  await expect(title).toHaveValue(original);
+});
+
+test("compact note details and keyboard save work on a narrow screen", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const details = page.locator("summary").filter({ hasText: "Note details" });
+  const tag = page.getByLabel("Add tag", { exact: true });
+  await expect(tag).toBeHidden();
+  await details.click();
+  await tag.fill("Planning");
+  await tag.press("Enter");
+  await details.click();
+  await expect(details).toContainText("1 tag");
+  const title = page.getByLabel("Note title", { exact: true });
+  await title.fill("Saved from keyboard");
+  await title.press("Control+s");
+  await expect(page.getByRole("button", { name: "Done", exact: true })).toBeEnabled();
+  await expect(title).toBeVisible();
+  await page.reload();
+  await expect(title).toHaveValue("Saved from keyboard");
+  await details.click();
+  await expect(page.getByLabel("Remove planning")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
+test("Desk supports quick capture, direct editing and keyboard search", async ({ page }) => {
+  await page.getByRole("link", { name: "Desk", exact: true }).first().click();
+  const capture = page.getByLabel("Jot a note", { exact: true });
+  await capture.fill("Weekend sketchbook");
+  await capture.press("Enter");
+  const edit = page.getByRole("link", { name: "Edit Weekend sketchbook" });
+  await expect(edit).toBeVisible();
+  await page.getByRole("heading", { name: "Recent notes" }).click();
+  await page.screenshot({ path: "work/desk-wide.png" });
+  await page.getByRole("button", { name: "Cobalt", exact: true }).click();
+  await page.getByRole("option", { name: /Ember/ }).getByRole("button").click();
+  await expect(page.getByRole("button", { name: /Search & commands/ })).toBeVisible();
+  await page.screenshot({ path: "work/desk-ember.png" });
+  await page.getByRole("button", { name: "Ember", exact: true }).click();
+  await page.getByRole("option", { name: /Cobalt/ }).getByRole("button").click();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.screenshot({ path: "work/desk-small.png" });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await edit.click();
+  await expect(page.getByLabel("Note title", { exact: true })).toHaveValue("Weekend sketchbook");
+  await page.getByText("Writing tips", { exact: true }).click();
+  await expect(page.getByText(/save and keep writing/)).toBeVisible();
+  await page.getByText("Writing tips", { exact: true }).click();
+  await page.screenshot({ path: "work/editor-small.png", animations: "disabled" });
+  await page.getByRole("button", { name: "Enter focus mode" }).click();
+  await expect(page.getByRole("navigation", { name: "Primary" })).toBeHidden();
+  await page.getByRole("button", { name: "Exit focus mode" }).click();
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  const search = page.getByLabel("Find notes or commands");
+  await search.fill("Weekend sketchbook");
+  await search.press("ArrowDown");
+  await expect(page.getByRole("button", { name: /Weekend sketchbook/ })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+k");
+  await expect(search).toHaveValue("");
+  await search.fill("Rhythm");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/\/rhythm$/);
+});

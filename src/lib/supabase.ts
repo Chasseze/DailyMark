@@ -1,7 +1,16 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "./database.types";
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL ?? "";
+const configuredUrl = import.meta.env.VITE_SUPABASE_URL ?? "";
+// A remote browser's loopback points to the viewer's own device. For the
+// local stack only, use Vite's API proxy when visiting a development preview.
+const supabaseUrl =
+  import.meta.env.DEV &&
+  typeof window !== "undefined" &&
+  /^http:\/\/(127\.0\.0\.1|localhost):54321\/?$/.test(configuredUrl) &&
+  !["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)
+    ? window.location.origin
+    : configuredUrl;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY ?? "";
 
 export const isSupabaseConfigured = () =>

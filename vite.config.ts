@@ -9,14 +9,39 @@ export default defineConfig({
     // another port. OAuth redirect allowlists are per-origin, so a port that
     // drifts between restarts breaks Google sign-in every time.
     // (5173 is held by unrelated stale node processes on this machine.)
+    // Keep Vite's default exclusions and protect local Supabase admin
+    // credentials, browser traces and generated test artifacts.
+    fs: {
+      deny: [
+        ".env", ".env.*", "*.{crt,pem,key,p12,pfx,cer,der}",
+        ".npmrc", ".yarnrc.yml", "**/.git/**",
+        "**/work/**", "**/test-results/**", "**/playwright-report/**",
+      ],
+    },
+    // Forward only the local Supabase API. Keep preview cookies out of it.
+    proxy: {
+      "^/(auth|rest|storage|realtime|functions)/v1(/|$)": {
+        target: "http://127.0.0.1:54321",
+        changeOrigin: true,
+        ws: true,
+        configure(proxy) {
+          proxy.on("proxyReq", (req) => req.removeHeader("cookie"));
+          proxy.on("proxyReqWs", (req) => req.removeHeader("cookie"));
+        },
+      },
+    },
     port: 5174,
     strictPort: true,
   },
-  // No manualChunks. The hand-rolled split used to group react-markdown and
-  // remark-* into one "markdown" chunk, but their transitive deps (unified,
-  // micromark, mdast-util…) stayed in the default bucket, which left the entry
-  // chunk statically importing the group. The result was the exact opposite of
-  // what it was written for: index.html modulepreloaded 161 kB of Markdown
-  // machinery on the login screen. Rolldown's own splitting keeps that code in
-  // a chunk only the note routes pull in — ~47 kB less gzip before first paint.
+  // The auth SDK is required on every route. Let the browser reuse it
+  // across UI releases, keeping Markdown and its plugins route-local.
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [{ name: "supabase", test: /node_modules\/@supabase\// }],
+        },
+      },
+    },
+  },
 });

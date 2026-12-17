@@ -23,7 +23,7 @@ export default function SideNav() {
           </p>
         </div>
         {/* Ember only — see the mood's block in index.css. */}
-        <p className="side-nav__tagline mt-2.5 whitespace-nowrap text-[0.55rem] font-semibold uppercase tracking-[0.16em] text-faint">
+        <p className="side-nav__tagline mt-2.5 whitespace-nowrap text-xs font-medium tracking-wide text-faint">
           Jot today. Find tomorrow.
         </p>
       </div>
@@ -34,6 +34,7 @@ export default function SideNav() {
             key={to}
             to={to}
             className={({ isActive }) =>
+              (to === "/thoughts" || to === "/settings" ? "mt-4 " : "") +
               "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors " +
               (isActive
                 ? "bg-accent-soft text-accent-ink"

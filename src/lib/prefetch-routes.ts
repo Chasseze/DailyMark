@@ -1,22 +1,20 @@
-/**
- * After the signed-in shell is up, warm the other tab chunks while the
- * browser is idle so the first tap on Daily / Thoughts / Visuals does not
- * wait on a network round-trip. Notes is already the landing chunk.
- */
-export function prefetchAppRoutes(): () => void {
-  const warm = () => {
-    void import("../pages/Daily");
-    void import("../pages/ThoughtsRoutes");
-    void import("../pages/VisualsRoutes");
-    void import("../pages/Rhythm");
-    void import("../pages/Settings");
-  };
+// Warm only the destination a reader is approaching. A failed speculative
+// request should never interrupt the page that is currently open.
+const destinations: Record<string, () => Promise<unknown>> = {
+  "/desk": () => import("../pages/Desk"),
+  "/notes": () => import("../pages/NotesWorkspace"),
+  "/daily": () => Promise.all([import("../pages/ThoughtsRoutes"), import("../pages/Daily")]),
+  "/thoughts": () => Promise.all([import("../pages/ThoughtsRoutes"), import("../pages/ThoughtsWorkspace")]),
+  "/visuals": () => Promise.all([import("../pages/VisualsRoutes"), import("../pages/VisualsWorkspace")]),
+  "/rhythm": () => import("../pages/Rhythm"),
+  "/settings": () => import("../pages/Settings"),
+};
 
-  if (typeof window.requestIdleCallback === "function") {
-    const id = window.requestIdleCallback(warm, { timeout: 2500 });
-    return () => window.cancelIdleCallback(id);
-  }
-
-  const timer = window.setTimeout(warm, 600);
-  return () => window.clearTimeout(timer);
+export function prefetchRoute(event: { target: EventTarget }) {
+  const link = event.target instanceof Element ? event.target.closest("a") : null;
+  if (!link || link.origin !== location.origin || link.pathname === location.pathname) return;
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  if (connection?.saveData) return;
+  const section = "/" + link.pathname.split("/")[1];
+  void destinations[section]?.().catch(() => {});
 }

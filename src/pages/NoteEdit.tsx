@@ -1,7 +1,7 @@
 import { useAuth } from "../context/auth-context";
 import { usePrefs } from "../context/prefs-context";
 import { readDraft, writeDraft, removeDraft } from "../lib/drafts";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate, useBlocker } from "react-router-dom";
 import { useFocus } from "../context/focus-context";
 import { useNotes } from "../context/notes-context";
@@ -138,24 +138,26 @@ function NoteEditor({ note }: { note: Note }) {
     return patch;
   }, [title, content, tags, notebookId, revisitAt, saved]);
 
-  const latestEdit = useRef(changed);
-  useEffect(() => {
-    latestEdit.current = changed;
-  }, [changed]);
+  // Track edits independently of the saved baseline. Undoing an edit
+  // during a request can leave an empty patch against the old baseline.
+  const editVersion = useRef(0);
+  useLayoutEffect(() => {
+    editVersion.current++;
+  }, [title, content, tags, notebookId, revisitAt]);
   const dirty = Object.keys(changed).length > 0;
   const blocker = useBlocker(
     () => !allowLeave.current && (dirty || inFlight.current),
   );
 
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty && !saving) return;
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [dirty]);
+  }, [dirty, saving]);
 
   const persist = useCallback(async () => {
     if (inFlight.current) return false;
@@ -231,13 +233,9 @@ function NoteEditor({ note }: { note: Note }) {
 
   const handleSave = async () => {
     if (inFlight.current) return;
-    const savingEdit = latestEdit.current;
+    const savingVersion = editVersion.current;
     if (dirty && !(await persist())) return;
-    if (
-      latestEdit.current !== savingEdit &&
-      Object.keys(latestEdit.current).length
-    )
-      return;
+    if (editVersion.current !== savingVersion) return;
     allowLeave.current = true;
     if (blocker.state === "blocked") blocker.proceed();
     else navigate("/notes/" + note.id);
@@ -264,7 +262,19 @@ function NoteEditor({ note }: { note: Note }) {
         : null;
 
   return (
-    <div className="note-view animate-in px-4 pt-6">
+    <div
+      className="note-view note-editor animate-in px-4 pt-6"
+      onKeyDown={(event) => {
+        if (
+          event.defaultPrevented || event.nativeEvent.isComposing ||
+          !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey ||
+          event.key.toLowerCase() !== "s"
+        ) return;
+        event.preventDefault();
+        if (dirty && !event.repeat && !recovery && blocker.state !== "blocked")
+          void persist();
+      }}
+    >
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <button
           type="button"
@@ -421,89 +431,106 @@ function NoteEditor({ note }: { note: Note }) {
         onChange={(e) => setTitle(e.target.value)}
         aria-label="Note title"
         placeholder="Note title..."
-        className="note-title mb-3 w-full bg-transparent text-2xl text-ink placeholder-faint focus:outline-none"
+        className="note-title mb-4 w-full bg-transparent text-2xl sm:text-3xl text-ink placeholder-faint focus:outline-none"
       />
 
-      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-muted">Notebook:</span>
-          <select
-            aria-label="Notebook"
-            value={notebookId ?? ""}
-            onChange={(e) => setNotebookId(e.target.value || null)}
-            className="rounded-lg border border-line bg-surface-2 px-2 py-1 text-xs text-ink-soft focus:outline-none"
-          >
-            <option value="">None</option>
-            {notebooks.map((nb) => (
-              <option key={nb.id} value={nb.id}>
-                {nb.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="flex items-center gap-2">
-          <label htmlFor="revisit-at" className="text-xs text-muted">
-            Revisit by:
-          </label>
-          <input
-            id="revisit-at"
-            type="date"
-            value={revisitAt}
-            onChange={(e) => setRevisitAt(e.target.value)}
-            className="rounded-lg border border-line bg-surface-2 px-2 py-1 text-xs text-ink-soft focus:outline-none"
-          />
-          {revisitAt && (
-            <button
-              type="button"
-              onClick={() => setRevisitAt("")}
-              className="text-xs text-muted hover:text-ink-soft"
-            >
-              Clear
-            </button>
-          )}
-        </div>
-      </div>
+      <details className="group mb-5 rounded-xl border border-line bg-surface px-3">
+        <summary className="flex cursor-pointer list-none items-center gap-2 py-3 text-xs text-muted hover:text-ink">
+          <span className="shrink-0 font-medium text-ink-soft">Note details</span>
+          <span className="truncate">
+            {[
+              notebooks.find((book) => book.id === notebookId)?.name,
+              tags.length ? tags.length + (tags.length === 1 ? " tag" : " tags") : null,
+              revisitAt && "Revisit " + revisitAt,
+            ].filter(Boolean).join(" · ") || "Notebook, tags and reminders"}
+          </span>
+          <svg aria-hidden="true" viewBox="0 0 16 16" className="ml-auto h-4 w-4 shrink-0 group-open:rotate-180">
+            <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
+          </svg>
+        </summary>
+        <div className="border-t border-line py-3">
+          <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-muted">Notebook:</span>
+              <select
+                aria-label="Notebook"
+                value={notebookId ?? ""}
+                onChange={(e) => setNotebookId(e.target.value || null)}
+                className="min-w-0 max-w-full rounded-lg border border-line bg-surface-2 px-2 py-1 text-xs text-ink-soft focus:ring-2 focus:ring-accent"
+              >
+                <option value="">None</option>
+                {notebooks.map((nb) => (
+                  <option key={nb.id} value={nb.id}>
+                    {nb.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex items-center gap-2">
+              <label htmlFor="revisit-at" className="text-xs text-muted">
+                Revisit by:
+              </label>
+              <input
+                id="revisit-at"
+                type="date"
+                value={revisitAt}
+                onChange={(e) => setRevisitAt(e.target.value)}
+                className="min-w-0 max-w-full rounded-lg border border-line bg-surface-2 px-2 py-1 text-xs text-ink-soft focus:ring-2 focus:ring-accent"
+              />
+              {revisitAt && (
+                <button
+                  type="button"
+                  onClick={() => setRevisitAt("")}
+                  className="text-xs text-muted hover:text-ink-soft"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          </div>
 
-      <div className="mb-4">
-        <div className="flex flex-wrap gap-1.5">
-          {tags.map((tag) => (
-            <span
-              key={tag}
-              className="inline-flex items-center gap-1 rounded-md bg-accent-soft px-2.5 py-0.5 text-xs text-accent-ink"
-            >
-              {tag}
+          <div className="mb-1">
+            <div className="flex flex-wrap gap-1.5">
+              {tags.map((tag) => (
+                <span
+                  key={tag}
+                  className="inline-flex items-center gap-1 rounded-md bg-accent-soft px-2.5 py-0.5 text-xs text-accent-ink"
+                >
+                  {tag}
+                  <button
+                    type="button"
+                    onClick={() => setTags(tags.filter((t) => t !== tag))}
+                    aria-label={`Remove ${tag}`}
+                    className="ml-0.5 text-accent-ink hover:text-danger"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+            <div className="mt-2 flex gap-2">
+              <input
+                type="text"
+                value={tagInput}
+                onChange={(e) => setTagInput(e.target.value)}
+                onKeyDown={(e) =>
+                  e.key === "Enter" && (e.preventDefault(), addTag())
+                }
+                aria-label="Add tag"
+                placeholder="Add tag..."
+                className="min-w-0 flex-1 rounded-lg border border-line bg-surface-2 px-3 py-1 text-xs text-ink placeholder-faint focus:ring-2 focus:ring-accent"
+              />
               <button
                 type="button"
-                onClick={() => setTags(tags.filter((t) => t !== tag))}
-                aria-label={`Remove ${tag}`}
-                className="ml-0.5 text-accent-ink hover:text-danger"
+                onClick={addTag}
+                className="rounded-lg bg-surface-2 px-3 py-1 text-xs text-muted hover:text-ink"
               >
-                ×
+                Add
               </button>
-            </span>
-          ))}
+            </div>
+          </div>
         </div>
-        <div className="mt-2 flex gap-2">
-          <input
-            type="text"
-            value={tagInput}
-            onChange={(e) => setTagInput(e.target.value)}
-            onKeyDown={(e) =>
-              e.key === "Enter" && (e.preventDefault(), addTag())
-            }
-            aria-label="Add tag"
-            placeholder="Add tag..."
-            className="flex-1 rounded-lg border border-line bg-surface-2 px-3 py-1 text-xs text-ink placeholder-faint focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={addTag}
-            className="rounded-lg bg-surface-2 px-3 py-1 text-xs text-muted hover:text-ink"
-          >
-            Add
-          </button>
-        </div>
-      </div>
+      </details>
 
       <MarkdownEditor
         content={content}

@@ -34,7 +34,7 @@ export default function Desk() {
   const { streak } = useStreak();
   const today = useMemo(() => dayKey(new Date()), []);
 
-  const [waiting, setWaiting] = useState<number | null>(null);
+  const [waiting, setWaiting] = useState<number | null>();
   const [thought, setThought] = useState<PinnedThought | null>(null);
 
   useEffect(() => {
@@ -54,7 +54,11 @@ export default function Desk() {
     void loadReturnSessionSynced(today).then((remote) => {
       // null means the read failed — leave the count blank rather than
       // showing a confident zero the account does not agree with.
-      if (!active || !remote) return;
+      if (!active) return;
+      if (!remote) {
+        setWaiting(null);
+        return;
+      }
       const session = ensureReturnQueue(remote, notes);
       const left = session.queuedIds.filter((id) => !session.doneIds.includes(id)).length;
       setWaiting(Math.min(left, RETURN_MAX));
@@ -80,88 +84,22 @@ export default function Desk() {
   });
 
   return (
-    <div className="animate-in px-4 pt-6">
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">{dateLine}</p>
+    <div className="desk animate-in mx-auto max-w-3xl px-4 pt-6 sm:pt-9">
+      <div className="relative mb-5">
+        <Horizon />
+        <div className="relative">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-accent-ink">{dateLine}</p>
           <h1 className="page-title mt-2 text-ink">{greeting()}</h1>
         </div>
-        <Link
-          to="/rhythm"
-          className="flex items-center gap-2 rounded-full border border-accent/40 px-4 py-2 transition-colors hover:bg-accent-soft"
-        >
-          <span className="text-xs font-medium uppercase tracking-wider text-accent-ink">
-            Streak
-          </span>
-          <span className="text-sm font-semibold text-accent-ink">{streak ?? "–"}</span>
-        </Link>
       </div>
 
-      <div className="mb-4">
-        {/* Stays on the desk after saving — you came here to start, not to edit. */}
-        <CaptureBar openAfterCreate={false} />
-      </div>
+      <CaptureBar openAfterCreate={false} />
 
-      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <Link to="/daily" className="feature-card">
-          <ClockIcon />
-          <p className="mt-3 text-xs font-semibold uppercase tracking-[0.18em] text-accent-ink">
-            Return tonight
-          </p>
-          {waiting === null ? (
-            <div className="skeleton mt-3 h-8 w-16" />
-          ) : (
-            <p className="note-title mt-2 text-3xl text-ink">{waiting}</p>
-          )}
-          <p className="mt-1 text-sm text-muted">
-            {waiting === 0 ? "nothing waiting" : "notes waiting"}
-          </p>
-        </Link>
-
-        <Link to="/daily" className="feature-card">
-          <CalendarIcon />
-          <p className="mt-3 text-xs font-semibold uppercase tracking-[0.18em] text-accent-ink">
-            Daily quiz
-          </p>
-          <p className="note-title mt-2 text-lg leading-snug text-ink">Today's round</p>
-          <p className="mt-1 text-sm text-muted">
-            General knowledge, or drawn from your own notes.
-          </p>
-        </Link>
-
-        {thought ? (
-          <Link
-            to={"/thoughts/" + thought.id}
-            className="feature-card"
-          >
-            <SparkIcon />
-            <p className="mt-3 text-xs font-semibold uppercase tracking-[0.18em] text-accent-ink">
-              Thought of the week
-            </p>
-            <p className="note-title mt-2 text-base leading-snug text-ink">{thought.title}</p>
-            <span className="mt-2 inline-block text-sm font-medium text-accent-ink">Open →</span>
-          </Link>
-        ) : (
-          <Link to="/thoughts" className="feature-card">
-            <SparkIcon />
-            <p className="mt-3 text-xs font-semibold uppercase tracking-[0.18em] text-accent-ink">
-              Thoughts
-            </p>
-            <p className="note-title mt-2 text-base leading-snug text-ink">
-              Today's drops are waiting
-            </p>
-            <span className="mt-2 inline-block text-sm font-medium text-accent-ink">Open →</span>
-          </Link>
-        )}
-      </div>
-
-      <section className="desk-recent-section">
-        <div className="mb-3 flex items-baseline justify-between gap-3">
-          <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-accent-ink">
-            Picked back up
-          </h2>
-          <Link to="/notes" className="text-xs font-medium text-accent-ink hover:text-accent">
-            All notes →
+      <section className="mt-8" aria-labelledby="recent-heading">
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <h2 id="recent-heading" className="note-title text-xl text-ink">Recent notes</h2>
+          <Link to="/notes" className="py-2 text-sm font-medium text-accent-ink hover:underline">
+            All notes <span aria-hidden="true">→</span>
           </Link>
         </div>
 
@@ -171,42 +109,93 @@ export default function Desk() {
             <div className="skeleton h-16" />
           </div>
         ) : recent.length === 0 ? (
-          <p className="py-2 text-sm text-muted">
-            Nothing yet — the bar above is the quickest way to start.
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {recent.map((note) => (
-              <Link
-                key={note.id}
-                to={"/notes/" + note.id}
-                className="rounded-xl bg-surface-2 px-3 py-2.5 transition-colors hover:bg-surface-3"
-              >
-                <p className="note-title truncate text-sm text-ink">
-                  {note.title.trim() || "Untitled"}
-                </p>
-                <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted">
-                  {markdownExcerpt(note.preview, 90) || "No content yet"}
-                </p>
-              </Link>
-            ))}
+          <div className="rounded-2xl border border-dashed border-line-strong p-5 text-sm leading-relaxed text-muted">
+            Jot a line above to save it here, or select <strong className="text-ink-soft">New note</strong> to start with a blank page.
           </div>
+        ) : (
+          <ul className="divide-y divide-line border-y border-line">
+            {recent.map((note) => {
+              const title = note.title.trim() || "Untitled";
+              const excerpt = markdownExcerpt(note.preview, 100);
+              const updated = new Date(note.updated_at);
+              return (
+                <li key={note.id} className="flex items-center gap-2 transition-colors hover:bg-surface">
+                  <Link to={"/notes/" + note.id} className="flex min-w-0 flex-1 items-center gap-3 py-3.5 pl-1">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold text-ink">{title}</p>
+                      {excerpt && <p className="mt-1 truncate text-sm text-muted">{excerpt}</p>}
+                    </div>
+                    <time dateTime={note.updated_at} className="shrink-0 text-xs text-muted">
+                      {dayKey(updated) === today
+                        ? updated.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+                        : updated.toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                    </time>
+                  </Link>
+                  <Link
+                    to={"/notes/" + note.id + "/edit"}
+                    aria-label={"Edit " + title}
+                    title="Continue writing"
+                    className="grid size-11 place-items-center rounded-xl text-muted transition-colors hover:bg-accent-soft hover:text-accent-ink"
+                  >
+                    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
+                      <path d="m4 20 1-5L17 3a2.83 2.83 0 0 1 4 4L9 19zM14 6l4 4" />
+                    </svg>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         )}
+      </section>
+
+      <section className="mt-8" aria-labelledby="today-heading">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 id="today-heading" className="note-title text-xl text-ink">Today</h2>
+          <Link to="/rhythm" className="py-2 text-sm font-medium text-accent-ink hover:underline">
+            {streak == null ? "View rhythm" : streak + "-day streak"} <span aria-hidden="true">→</span>
+          </Link>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Link to="/daily" className="desk-prompt">
+            <CalendarIcon />
+            <div>
+              <p className="font-semibold text-ink">Daily quiz &amp; review</p>
+              <p className="mt-1 text-sm text-muted">
+                {waiting === undefined ? "Checking your queue…"
+                  : waiting === null ? "Open your daily session"
+                  : waiting === 0 ? "No notes waiting tonight"
+                  : waiting + (waiting === 1 ? " note" : " notes") + " to revisit tonight"}
+              </p>
+            </div>
+          </Link>
+          <Link to={thought ? "/thoughts/" + thought.id : "/thoughts"} className="desk-prompt">
+            <SparkIcon />
+            <div className="min-w-0">
+              <p className="font-semibold text-ink">{thought ? "Thought of the week" : "Thoughts"}</p>
+              <p className="mt-1 line-clamp-2 text-sm text-muted">{thought?.title || "Explore the latest ideas"}</p>
+            </div>
+          </Link>
+        </div>
       </section>
     </div>
   );
 }
 
-const lineIcon = "h-[22px] w-[22px] text-accent-ink";
-
-function ClockIcon() {
+function Horizon() {
   return (
-    <svg viewBox="0 0 24 24" className={lineIcon} fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="8.25" />
-      <path d="M12 7.5V12l3 1.75" />
+    <svg aria-hidden="true" className="absolute right-0 bottom-0 hidden w-2/5 text-accent-ink sm:block" viewBox="0 0 300 86" fill="none">
+      <circle cx="195" cy="40" r="28" fill="currentColor" opacity=".18" />
+      <g stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.4">
+        <path opacity=".48" d="M36 70Q68 60 100 38T155 42Q179 53 212 57T286 72" />
+        <path d="M8 76Q55 76 99 61T175 64Q223 78 292 78" />
+        <path d="M163 60Q206 53 229 42T269 44L295 57M58 82H171M220 83H266" />
+        <path d="M129 16q6 0 9 5 3-6 10-7M108 23q5 0 7 4 2-4 7-5" />
+      </g>
     </svg>
   );
 }
+
+const lineIcon = "mt-0.5 size-5 shrink-0 text-accent-ink";
 
 function CalendarIcon() {
   return (

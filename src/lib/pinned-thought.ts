@@ -1,3 +1,5 @@
+import { requireSupabase } from "./supabase";
+
 /**
  * The pinned "Thought of the week", on its own.
  *
@@ -14,7 +16,6 @@ export interface PinnedThought {
 
 export async function loadPinnedThought(): Promise<PinnedThought | null> {
   try {
-    const { requireSupabase } = await import("./supabase");
     const db = requireSupabase();
     const { data: auth } = await db.auth.getSession();
     const uid = auth.session?.user.id;

@@ -7,7 +7,6 @@ import { AuthProvider } from "./context/AuthContext";
 import { PrefsProvider } from "./context/PrefsContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { MoodProvider } from "./context/MoodContext";
-import { SpeechProvider } from "./context/SpeechContext";
 import { purgeDeviceData } from "./lib/purge-device-data";
 import { startReminderLoop } from "./lib/reminders";
 import App from "./App";
@@ -18,9 +17,9 @@ import "./index.css";
 void purgeDeviceData();
 
 const router = createBrowserRouter([{ path: "*", element: (
-  <AuthProvider><PrefsProvider><ThemeProvider><MoodProvider><SpeechProvider>
+  <AuthProvider><PrefsProvider><ThemeProvider><MoodProvider>
     <App />
-  </SpeechProvider></MoodProvider></ThemeProvider></PrefsProvider></AuthProvider>
+  </MoodProvider></ThemeProvider></PrefsProvider></AuthProvider>
 ) }]);
 createRoot(document.getElementById("root")!).render(
   <StrictMode><ErrorBoundary><RouterProvider router={router} /></ErrorBoundary></StrictMode>

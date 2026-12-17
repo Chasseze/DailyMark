@@ -1,3 +1,5 @@
+import { requireSupabase } from "./supabase";
+
 /**
  * Account-backed UI prefs. Source of truth is profiles.prefs — never localStorage.
  */
@@ -77,7 +79,6 @@ export function mergePrefs(base: UserPrefs, patch: Partial<UserPrefs>): UserPref
  */
 export async function loadUserPrefs(): Promise<UserPrefs | null> {
   try {
-    const { requireSupabase } = await import("./supabase");
     const db = requireSupabase();
     const { data: auth } = await db.auth.getSession();
     if (!auth.session) return { ...DEFAULT_PREFS };
@@ -96,7 +97,6 @@ export async function loadUserPrefs(): Promise<UserPrefs | null> {
 }
 
 export async function saveUserPrefs(prefs: UserPrefs): Promise<void> {
-  const { requireSupabase } = await import("./supabase");
   const db = requireSupabase();
   const { data: auth } = await db.auth.getSession();
   const uid = auth.session?.user.id;
@@ -119,7 +119,6 @@ export async function saveUserPrefs(prefs: UserPrefs): Promise<void> {
 }
 
 export async function patchUserPrefs(patch: Partial<UserPrefs>): Promise<void> {
-  const { requireSupabase } = await import("./supabase");
   const { error } = await requireSupabase().rpc("patch_user_prefs", {p_patch:patch});
   if(error)throw error;
 }

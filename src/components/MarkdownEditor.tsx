@@ -342,7 +342,7 @@ export default function MarkdownEditor({ content, onChange, noteId, notes }: Pro
                 onChange={(e) => onChange(e.target.value)}
                 onKeyDown={handleKeyDown}
                 onPaste={handlePaste}
-                placeholder="Start writing — # headings, **bold**, - lists and `code` format as you type…"
+                placeholder="Start writing…"
                 aria-label="Note content in Markdown"
                 spellCheck
                 className="md-editor-input placeholder-faint"
@@ -354,7 +354,7 @@ export default function MarkdownEditor({ content, onChange, noteId, notes }: Pro
         {showRich && (
           <div className="min-w-0">
             {view === "live" && <PaneLabel>Rich text</PaneLabel>}
-            <div className="editor-preview-surface min-h-[14rem] min-w-0 overflow-x-clip rounded-2xl p-5 text-sm text-ink-soft">
+            <div className="editor-preview-surface min-h-[14rem] min-w-0 overflow-x-clip rounded-2xl p-5 text-base leading-relaxed text-ink-soft">
               {richContent.trim() ? (
                 <Markdown notes={notes} onToggleTask={handleToggleTask}>
                   {richContent}
@@ -367,12 +367,15 @@ export default function MarkdownEditor({ content, onChange, noteId, notes }: Pro
         )}
       </div>
 
-      <p className="mt-3 text-xs leading-relaxed text-muted">
-        Use Split when you want a live reading view. Markdown is always on: pasted rich text is
-        converted, and Enter carries lists forward. Link another note with{" "}
-        <span className="font-mono text-muted">[[Exact title]]</span> (toolbar: Note link) —
-        matching titles become clickable in preview and when you open the note.
-      </p>
+      <details className="mt-3 text-sm leading-relaxed text-muted">
+        <summary className="w-fit cursor-pointer py-1 font-medium hover:text-ink">Writing tips</summary>
+        <ul className="mt-1 list-disc space-y-1 pl-5">
+          <li>Press Ctrl+S or ⌘S to save and keep writing.</li>
+          <li>Choose Split to see a formatted preview as you type.</li>
+          <li>Paste formatted text to convert it to Markdown. Press Enter to continue a list.</li>
+          <li>Type <code>[[Exact title]]</code> or choose Note link to link to another note.</li>
+        </ul>
+      </details>
     </div>
   );
 }
