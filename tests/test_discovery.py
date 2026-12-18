@@ -17,7 +17,8 @@ ATOM = f"""<feed xmlns="http://www.w3.org/2005/Atom"><entry>
 <title>The rhythm of time</title><link rel="self" href="{FEED}"/><link href="{URL}" />
 <author><name>Ada Example</name></author><published>2026-12-15T10:00:00Z</published>
 <summary>{TEXT}</summary></entry></feed>"""
-DRAFT = dict(id=0, title="The patience of a clockmaker", collection="Science",
+APPROVE = dict(grounded=True, safe=True, original=True, quality=5)
+DRAFT = dict( title="The patience of a clockmaker", collection="Science",
              tags=["curiosity"], idea="Slow observation reveals small changes",
              opening="The clock exhibition offers an invitation to slow down and notice the little things we often take for granted.",
              reflection="On a familiar walk, choose one detail and give it a little longer than usual. How does the scene change?",
@@ -45,28 +46,28 @@ class Discovery(unittest.TestCase):
 
     def test_editor_cannot_change_source_or_insert_links(self):
         with patch.object(worker, "model", side_effect=[
-            {"drafts": [dict(DRAFT, source_url="https://other.test")]},
-            {"approved": [{"id": 0, "quality": 5}, {"id": 0, "quality": 5}]},
+            dict(DRAFT, source_url="https://other.test"),
+            APPROVE,
         ]):
             row, = worker.compose(parse(RSS), [], 5)
         self.assertEqual(row["source_url"], URL)
         self.assertIn("## Something to reflect on", row["content"])
         self.assertNotIn("excerpt", row)
-        for change in [dict(title="[Click](https://spam.test)"), dict(opening=TEXT), dict(id=-1)]:
-            with patch.object(worker, "model", return_value={"drafts": [dict(DRAFT, **change)]}):
+        for change in [dict(title="[Click](https://spam.test)"), dict(opening=TEXT), dict(tags=[])]:
+            with patch.object(worker, "model", return_value=dict(DRAFT, **change)):
                 self.assertEqual(worker.compose(parse(RSS), [], 5), [])
 
     def test_repetition_and_review_veto(self):
-        with patch.object(worker, "model", return_value={"drafts": [DRAFT]}):
+        with patch.object(worker, "model", return_value=DRAFT):
             self.assertEqual(worker.compose(parse(RSS), [DRAFT["idea"]], 5), [])
-        with patch.object(worker, "model", side_effect=[{"drafts": [DRAFT]}, {"approved": []}]):
+        with patch.object(worker, "model", side_effect=[DRAFT, dict(APPROVE, original=False)]):
             self.assertEqual(worker.compose(parse(RSS), [], 5), [])
 
     def test_one_dead_feed_does_not_stop_publication(self):
         with (patch.object(worker, "FEEDS", [("Unavailable", FEED), ("Science News", FEED)]),
               patch.object(worker, "datetime", wraps=datetime) as clock,
-              patch.object(worker, "model", side_effect=[{"drafts": [DRAFT]},
-                {"approved": [{"id": 0, "quality": 5}]}]),
+              patch.object(worker, "model", side_effect=[DRAFT,
+                APPROVE]),
               patch.object(worker, "request", side_effect=[OSError(), RSS.encode()]),
               patch.object(worker, "rpc", side_effect=[dict(pending=0, seen=[], history=[]), 1]) as rpc):
             clock.now.return_value = NOW
@@ -80,7 +81,7 @@ class Discovery(unittest.TestCase):
         with (patch.object(worker, "FEEDS", [("Science News", FEED)]),
               patch.object(worker, "datetime", wraps=datetime) as clock,
               patch.object(worker, "request", return_value=RSS.encode()),
-              patch.object(worker, "model", return_value={"drafts": []}),
+              patch.object(worker, "model", return_value={}),
               patch.object(worker, "rpc") as rpc):
             clock.now.return_value = NOW
             with self.assertRaisesRegex(RuntimeError, "No drafts"):
