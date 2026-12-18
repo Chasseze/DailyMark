@@ -15,6 +15,15 @@ or accept reader-submitted URLs. Before extending FEEDS check the publisher's
 terms, attribution requirements, feed format, HTTPS article host and permissions
 for automated use. Remove a source when those conditions change.
 
+The editor skips feed items under 120 words. For articles longer than 7,000
+characters it keeps the opening 5,000 and closing 2,000 characters, trimmed
+at word boundaries. Both writing and review use the same source material.
+Each new Thought aims for 160–195 words across three paragraphs covering
+the story, evidence or outcome, and everyday implications. A reflection
+question follows. Publication requires 140–225 words before the question,
+a self-contained story and a total of at most 2,400 characters. The worker
+leaves previously published and queued pieces unchanged.
+
 A disposable Linux runner starts Qwen3 4B Instruct via llama.cpp. Model downloads
 and CPU time count toward runner usage. No paid inference API key is needed.
 The editor drafts original reflections, then reviews them against source excerpts
