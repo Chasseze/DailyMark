@@ -1,0 +1,58 @@
+name: First Thoughts release
+on:
+  push:
+    branches: [release/first-thoughts]
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish the initial reviewed batch and verify the catalog
+        env:
+          ENABLED: ${{ vars.THOUGHT_DISCOVERY_ENABLED }}
+          URL: ${{ vars.SUPABASE_URL }}
+          KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os, json, http.client
+          url, key = os.environ['URL'].rstrip('/'), os.environ['KEY']
+          def fail(reason):
+              print('::error::'+reason)
+              raise SystemExit(1)
+          if os.environ['ENABLED'] != 'true': fail('Check THOUGHT_DISCOVERY_ENABLED')
+          if url != 'https://tekzjuuerbozevmznymd.supabase.co': fail('Check SUPABASE_URL')
+          if not key: fail('Missing SUPABASE_SERVICE_ROLE_KEY')
+          headers = {'apikey':key,'Content-Type':'application/json'}
+          if not key.startswith('sb_secret_'): headers['Authorization']='Bearer '+key
+          conn = http.client.HTTPSConnection('tekzjuuerbozevmznymd.supabase.co',timeout=20)
+          conn.request('POST','/rest/v1/rpc/thought_discovery_state',b'{"urls":[]}',headers)
+          response = conn.getresponse()
+          if response.status != 200: fail('Hosted queue check HTTP '+str(response.status))
+          pending = int(json.load(response)['pending'])
+          if not pending: fail('No drafts waiting')
+          conn.request('POST','/rest/v1/rpc/promote_daily_drops',b'{"p_count":3}',headers)
+          response = conn.getresponse()
+          if response.status != 200: fail('Publish HTTP '+str(response.status))
+          published = next(r['drops_promoted'] for r in json.load(response) if r['feed_kind']=='thoughts')
+          print('::notice::Published '+str(int(published)))
+          conn.request('GET','/rest/v1/thoughts?source_title=not.is.null&select=title,source_name,featured_week&order=published_at.desc&limit=5',headers=headers)
+          response = conn.getresponse()
+          if response.status != 200: fail('Catalog HTTP '+str(response.status))
+          rows = json.load(response)
+          if not published or len(rows)<published: fail('Missing catalog entries')
+          import re
+          for r in rows:
+              print('::notice::'+re.sub(r'[^\w .,?!-]','',r['title']+' - '+r['source_name'])+(' (weekly)' if r['featured_week'] else ''))
+          PY
+      - name: Verify public Thoughts page and production bundle
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import urllib.request, re
+          site = 'https://daily-mark.vercel.app'
+          page = urllib.request.urlopen(site+'/thoughts',timeout=20).read().decode()
+          assert 'DailyMark' in page
+          asset = re.search(r'src="(/assets/[\w.-]+\.js)"',page).group(1)
+          code = urllib.request.urlopen(site+asset,timeout=20).read().decode()
+          print('::notice::Live page and app bundle loaded. Project match '+str('tekzjuuerbozevmznymd' in code))
+          PY
