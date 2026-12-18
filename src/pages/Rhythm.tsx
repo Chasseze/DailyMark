@@ -123,7 +123,7 @@ export default function Rhythm() {
   };
 
   return (
-    <div className="animate-in px-4 pt-6">
+    <div className="animate-in mx-auto max-w-4xl px-4 pt-6">
       <header className="mb-6">
         <h1 className="page-title text-ink">Rhythm</h1>
         <p className="mt-2 text-sm text-muted">

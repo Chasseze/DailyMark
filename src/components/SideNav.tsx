@@ -5,15 +5,21 @@ import { NAV_ITEMS } from "./nav-items";
  * Desktop primary navigation. From lg up the bottom tab bar — a phone
  * convention that reads oddly on a laptop — gives way to a left rail. The rail
  * is a sticky column *inside* the centred app container, not pinned to the
- * viewport, so the app keeps its side margins.
+ * viewport, so the app keeps its side margins. It runs the full height of the
+ * viewport so its divider reads as the edge of the column, not a stub.
+ *
+ * Between lg and xl it narrows to icons (the label stays in the accessible
+ * name and the tooltip) so a small laptop keeps room for the list and the open
+ * note side by side. The wordmark lives in the masthead; only Ember, whose
+ * charcoal panel is the brand, shows it here (see index.css).
  */
 export default function SideNav() {
   return (
     <nav
-      className="side-nav sticky top-[4.25rem] hidden max-h-[calc(100svh-5.5rem)] w-56 shrink-0 flex-col self-start overflow-y-auto border-r border-line py-5 pr-3 lg:flex"
+      className="side-nav sticky top-[4.25rem] hidden h-[calc(100svh-4.25rem)] w-56 shrink-0 flex-col self-start overflow-y-auto border-r border-line py-5 pr-3 lg:flex"
       aria-label="Primary"
     >
-      <div className="mb-6 px-2">
+      <div className="side-nav__brand mb-6 px-2">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent">
             <div className="h-2.5 w-2.5 rounded-[3px] bg-on-accent" />
@@ -33,6 +39,7 @@ export default function SideNav() {
           <NavLink
             key={to}
             to={to}
+            title={label}
             className={({ isActive }) =>
               (to === "/thoughts" || to === "/settings" ? "mt-4 " : "") +
               "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors " +
@@ -42,7 +49,7 @@ export default function SideNav() {
             }
           >
             {icon}
-            <span className="truncate">{label}</span>
+            <span className="side-nav__label truncate">{label}</span>
           </NavLink>
         ))}
       </div>

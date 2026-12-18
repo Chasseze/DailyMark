@@ -2,13 +2,14 @@ import { requireSupabase } from "../lib/supabase";
 import { usePrefs } from "../context/prefs-context";
 import { downloadText } from "../lib/notes-io";
 import { exportBackup } from "../lib/backup";
-import { memo, useEffect, useMemo, useState, type CSSProperties } from "react";
-import { NavLink, useNavigate, useParams } from "react-router-dom";
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { NavLink, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useNotes } from "../context/notes-context";
 import CaptureBar from "./CaptureBar";
 import TemplatePicker from "./TemplatePicker";
 import MoveToMenu from "./MoveToMenu";
 import { useStreak } from "../hooks/useStreak";
+import { useIsDesktop } from "../hooks/useIsDesktop";
 import { shareUrl } from "../lib/share";
 import { errorMessage } from "../lib/supabase";
 import type { NoteTemplate } from "../lib/templates";
@@ -215,6 +216,24 @@ export default function NotesSidebar() {
     serverPage?.key === filterKey ? serverPage.rows : localFiltered;
   const matchingCount =
     serverPage?.key === filterKey ? serverPage.total : localFiltered.length;
+  // From lg up both panes are on screen, so an empty "Choose a note" pane is
+  // wasted space: open whatever sits at the top of the list as it is filtered
+  // right now. Phones keep the list as their landing view.
+  //
+  // Decided once per visit to /notes, when the list has loaded. A note that
+  // appears afterwards (New note, a template) must not re-trigger it, or the
+  // replace would race the creator's own jump into the editor.
+  const isDesktop = useIsDesktop();
+  const { key: locationKey } = useLocation();
+  const autoOpened = useRef<string | null>(null);
+  const firstId = filtered[0]?.id;
+  useEffect(() => {
+    if (!isDesktop || selectedId || loading) return;
+    if (autoOpened.current === locationKey) return;
+    autoOpened.current = locationKey;
+    if (firstId) navigate("/notes/" + firstId, { replace: true });
+  }, [isDesktop, selectedId, loading, firstId, locationKey, navigate]);
+
   const handleQuickNote = async () => {
     if (busy || showTrash) return;
     setBusy(true);
@@ -997,7 +1016,7 @@ const NoteCard = memo(function NoteCard({
   );
 
   return (
-    <div className="relative">
+    <div className="notes-file-row relative">
       {!showTrash && (
         <label className="notes-file-card__select">
           <input

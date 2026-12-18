@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
-import { NavLink, useParams } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { NavLink, useNavigate, useParams } from "react-router-dom";
+import { useIsDesktop } from "../hooks/useIsDesktop";
 import { useThoughts, type ThoughtsShelf } from "../context/thoughts-context";
 import { weekOf } from "../lib/discovery";
 import type { Thought } from "../lib/types";
@@ -74,6 +75,16 @@ export default function ThoughtsSidebar() {
       ? filtered.filter((t) => t.id !== pinned.id)
       : filtered;
   const hasContent = listItems.length > 0 || showPinnedCard;
+
+  // Same as Notes: from lg up, open the top card instead of leaving the
+  // reading pane blank. Phones keep the list as their landing view.
+  const navigate = useNavigate();
+  const isDesktop = useIsDesktop();
+  const firstId = showPinnedCard && pinned ? pinned.id : listItems[0]?.id;
+  useEffect(() => {
+    if (isDesktop && !selectedId && !loading && firstId)
+      navigate("/thoughts/" + firstId, { replace: true });
+  }, [isDesktop, selectedId, loading, firstId, navigate]);
 
   return (
     <aside className="notes-sidebar">
@@ -165,8 +176,10 @@ export default function ThoughtsSidebar() {
           />
         </div>
 
+        {/* Scrolls sideways on a phone; on desktop it wraps, so no category is
+            cut off mid-word with nothing to say the row scrolls. */}
         {collections.length > 0 && (
-          <div className="mb-3 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          <div className="mb-3 flex items-center gap-1.5 overflow-x-auto pb-0.5 lg:flex-wrap lg:overflow-visible">
             <button
               type="button"
               onClick={() => setActiveCollection(null)}

@@ -65,18 +65,22 @@ references in `index.html` / `index.css` / `Login.tsx`) instead. `/sw.js` and
 `index.html` are deliberately left revalidating, or a deploy could never reach
 anyone who has already visited.
 
-### Daily drops (Thoughts + Visuals live feeds)
+### Daily drops (Thoughts live feed)
 
 The database owns `published_at`. Migration 0010 schedules
 `public.promote_daily_drops(p_count, p_force)` at 06:00 UTC. Migration
 `20261217000100_thought_discovery.sql` replaces its implementation.
-Visuals still rotates three items. Thoughts publishes up to five new
+Thoughts publishes up to five new
 queue entries per UTC date. Never change an existing Thought's publication
 date to refill Live, including when the queue is empty.
 
 - See `docs/thought-discovery.md` for feed setup and verification.
-- Keep the two-day live window in `src/lib/{thoughts,visuals}-rotation.ts`.
-  Visuals also uses that window in the publication function.
+- Keep the two-day live window in `src/lib/thoughts-rotation.ts`.
+- **Visuals is retired from the app.** Its page, navigation and client code
+  were removed and `/visuals` redirects to the Desk. The `visuals` /
+  `visual_bookmarks` tables, their data and the function's Visuals rotation
+  are deliberately left in place (no destructive migration); the app simply
+  no longer reads them.
 - Only the bundled offline demo stages synthetic dates.
 - If pg_cron cannot be enabled on the project the migration still applies (it
   degrades with a `NOTICE`); schedule `select public.promote_daily_drops(3);`

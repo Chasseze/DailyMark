@@ -76,8 +76,8 @@ function ThoughtArticle({ thought }: { thought: Thought }) {
 
   // Flip through whichever shelf this piece belongs to — the live feed if it's
   // a fresh drop, the Saved shelf if it's bookmarked, else the full catalog —
-  // so ← / → moves through the list the same way tapping would. Mirrors the
-  // Visuals tab; deliberately not extended to Notes.
+  // so ← / → moves through the list the same way tapping would. Deliberately
+  // not extended to Notes.
   const browseList = useMemo(() => {
     if (featured.some((t) => t.id === thought.id)) return featured;
     if (savedList.some((t) => t.id === thought.id)) return savedList;
@@ -212,7 +212,8 @@ function ThoughtArticle({ thought }: { thought: Thought }) {
         <button
           type="button"
           onClick={() => navigate("/thoughts")}
-          className={iconBtn}
+          // The list is already beside this pane from lg up.
+          className={iconBtn + " lg:hidden"}
           aria-label="Back to thoughts list"
         >
           <svg

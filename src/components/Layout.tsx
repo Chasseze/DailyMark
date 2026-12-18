@@ -35,8 +35,6 @@ function Workspace() {
   const isNotesRoute = location.pathname === "/notes" || location.pathname.startsWith("/notes/");
   const isThoughtsRoute =
     location.pathname === "/thoughts" || location.pathname.startsWith("/thoughts/");
-  const isVisualsRoute =
-    location.pathname === "/visuals" || location.pathname.startsWith("/visuals/");
   const isEditing = /\/notes\/[^/]+\/edit\/?$/.test(location.pathname);
   const hideChrome = focus || isEditing;
 
@@ -44,15 +42,13 @@ function Workspace() {
     ? "Notes"
     : isThoughtsRoute
       ? "Thoughts"
-      : isVisualsRoute
-        ? "Visuals"
-        : location.pathname.startsWith("/rhythm")
-          ? "Rhythm"
-          : location.pathname.startsWith("/daily")
-            ? "Daily"
-            : location.pathname.startsWith("/settings")
-              ? "Settings"
-              : "Desk";
+      : location.pathname.startsWith("/rhythm")
+        ? "Rhythm"
+        : location.pathname.startsWith("/daily")
+          ? "Daily"
+          : location.pathname.startsWith("/settings")
+            ? "Settings"
+            : "Desk";
 
   return (
     <div
@@ -71,16 +67,20 @@ function Workspace() {
                 so the masthead reads as the top of a centred slab rather than
                 a site-wide banner. */}
             <div className="notes-masthead flex items-center justify-between gap-3 px-4 py-3.5 lg:rounded-b-2xl">
-              <div className="min-w-0 flex-1">
+              {/* The brand. On a phone the section name sits under it, since
+                  the tab bar is the only other place it shows; from lg up the
+                  rail already highlights the section, so the bar carries the
+                  wordmark alone instead of repeating it. */}
+              <div className="masthead-brand min-w-0 flex-1">
                 <div className="flex items-center gap-2.5">
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15 lg:hidden">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15">
                     <div className="h-2.5 w-2.5 rounded-[3px] bg-white" />
                   </div>
                   <div className="min-w-0">
-                    <p className="truncate text-lg font-bold tracking-tight text-white lg:hidden">
+                    <p className="truncate text-lg font-bold tracking-tight text-white">
                       DailyMark
                     </p>
-                    <p className="truncate text-xs text-white/90 lg:text-sm lg:font-semibold">
+                    <p className="truncate text-xs text-white/90 lg:hidden">
                       {sectionLabel}
                     </p>
                   </div>

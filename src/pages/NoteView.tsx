@@ -144,7 +144,8 @@ function NoteArticle({ note }: { note: Note }) {
         <button
           type="button"
           onClick={() => navigate("/notes")}
-          className={iconBtn}
+          // The list is already beside this pane from lg up.
+          className={iconBtn + " lg:hidden"}
           aria-label="Back to note list"
         >
           <BackIcon />
@@ -254,8 +255,8 @@ function NoteArticle({ note }: { note: Note }) {
         <div className="mb-3 rounded-xl bg-danger-soft p-3 text-xs text-danger">{taskError}</div>
       )}
 
-      <article className="note-view__article glass rounded-2xl p-5">
-        <h1 className="note-title mb-1 break-words text-2xl text-ink">
+      <article className="note-view__article glass rounded-2xl p-5 lg:p-8">
+        <h1 className="note-title mb-1 break-words text-2xl text-ink lg:text-3xl">
           {note.title || "Untitled"}
         </h1>
         <p className={"text-xs text-muted " + (revisitLabel ? "mb-1" : "mb-4")}>{date}</p>
@@ -276,7 +277,7 @@ function NoteArticle({ note }: { note: Note }) {
           </div>
         )}
 
-        <div className="mt-2 min-w-0 text-sm leading-relaxed text-ink-soft">
+        <div className="mt-2 min-w-0 text-sm leading-relaxed text-ink-soft lg:text-base">
           {note.content.trim() ? (
             <Markdown
               notes={notes}

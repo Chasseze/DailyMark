@@ -73,17 +73,6 @@ export const NAV_ITEMS: NavItem[] = [
     ),
   },
   {
-    to: "/visuals",
-    label: "Visuals",
-    icon: (
-      <svg {...iconProps}>
-        <rect x="3.75" y="5" width="16.5" height="14" rx="2" />
-        <path strokeLinecap="round" strokeLinejoin="round" d="m5 16.25 4.25-4.5 3.1 3.1 3.65-4.25 4 5.65" />
-        <circle cx="9" cy="9.5" r="1.35" />
-      </svg>
-    ),
-  },
-  {
     to: "/settings",
     label: "Settings",
     icon: (

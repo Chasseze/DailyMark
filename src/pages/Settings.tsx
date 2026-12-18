@@ -210,8 +210,11 @@ export default function Settings() {
   };
 
   return (
-    <div className="animate-in px-4 pt-6">
+    <div className="animate-in mx-auto max-w-5xl px-4 pt-6">
       <h1 className="page-title mb-6 text-ink">Settings</h1>
+      {/* Two balanced columns on a wide screen instead of one long scroll;
+          each card stays whole. Phones and tablets keep the single column. */}
+      <div className="xl:columns-2 xl:gap-4 [&>*]:break-inside-avoid">
       <SharingSettings />
       <PerformanceSettings />
       <PushSettings />
@@ -222,16 +225,17 @@ export default function Settings() {
           on sign-out and never sync automatically. Avoid enabling on shared
           devices.
         </p>
-        <label>
+        <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-ink">
           <input
             type="checkbox"
+            className="size-4 cursor-pointer accent-accent"
             checked={prefs.draftRecovery ?? false}
             onChange={(e) => {
               const enabled = e.target.checked;
               if (!enabled) clearDrafts();
               void patchPrefs({ draftRecovery: enabled });
             }}
-          />{" "}
+          />
           Keep recovery copies
         </label>
       </section>
@@ -632,6 +636,7 @@ export default function Settings() {
           <span aria-hidden="true"> · </span>
           <Link to="/terms">Terms of Use</Link>
         </p>
+      </div>
       </div>
     </div>
   );

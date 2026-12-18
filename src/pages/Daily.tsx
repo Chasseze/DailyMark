@@ -422,7 +422,7 @@ export default function Daily() {
   );
 
   return (
-    <div className="animate-in px-4 pt-6">
+    <div className="animate-in mx-auto max-w-4xl px-4 pt-6">
       <div className="mb-6 flex items-center justify-between gap-3">
         <div>
           <h1 className="page-title text-ink">Daily spark</h1>

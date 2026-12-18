@@ -26,29 +26,33 @@ export interface QuizProgress {
   phase: QuizPhase;
 }
 
-/** Visual cue for each category — label + tone only, no emoji clutter. */
+/**
+ * Visual cue for each category — label + tone only, no emoji clutter. The
+ * tones are defined once in index.css with a lightness per theme, so every
+ * chip stays readable on both the dark and the light paper.
+ */
 export const CATEGORY_META: Record<
   QuizCategory,
   { label: string; tone: string }
 > = {
-  Medicine: { label: "Medicine", tone: "text-rose-400 bg-rose-500/10" },
-  Science: { label: "Science", tone: "text-sky-400 bg-sky-500/10" },
+  Medicine: { label: "Medicine", tone: "quiz-tone quiz-tone--rose" },
+  Science: { label: "Science", tone: "quiz-tone quiz-tone--sky" },
   "Current Affairs": {
     label: "Current affairs",
-    tone: "text-violet-400 bg-violet-500/10",
+    tone: "quiz-tone quiz-tone--violet",
   },
   "General Knowledge": {
     label: "General knowledge",
-    tone: "text-amber-400 bg-amber-500/10",
+    tone: "quiz-tone quiz-tone--amber",
   },
-  History: { label: "History", tone: "text-orange-400 bg-orange-500/10" },
-  Geography: { label: "Geography", tone: "text-emerald-400 bg-emerald-500/10" },
-  Technology: { label: "Technology", tone: "text-cyan-400 bg-cyan-500/10" },
-  Literature: { label: "Literature", tone: "text-fuchsia-400 bg-fuchsia-500/10" },
-  Philosophy: { label: "Philosophy", tone: "text-indigo-400 bg-indigo-500/10" },
-  Art: { label: "Art", tone: "text-pink-400 bg-pink-500/10" },
-  Math: { label: "Math", tone: "text-teal-400 bg-teal-500/10" },
-  Culture: { label: "Culture", tone: "text-lime-400 bg-lime-500/10" },
+  History: { label: "History", tone: "quiz-tone quiz-tone--orange" },
+  Geography: { label: "Geography", tone: "quiz-tone quiz-tone--emerald" },
+  Technology: { label: "Technology", tone: "quiz-tone quiz-tone--cyan" },
+  Literature: { label: "Literature", tone: "quiz-tone quiz-tone--fuchsia" },
+  Philosophy: { label: "Philosophy", tone: "quiz-tone quiz-tone--indigo" },
+  Art: { label: "Art", tone: "quiz-tone quiz-tone--pink" },
+  Math: { label: "Math", tone: "quiz-tone quiz-tone--teal" },
+  Culture: { label: "Culture", tone: "quiz-tone quiz-tone--lime" },
   "From your notes": {
     label: "From your notes",
     tone: "text-accent-ink bg-accent-soft",

@@ -201,8 +201,8 @@ function ThoughtsAccountProvider({ children, userId }: { children: ReactNode; us
       if (!userId) throw new Error("Sign in to save thoughts.");
       if (!personalReady) throw new Error("Load your saved thoughts before changing bookmarks.");
 
-      // Write to Supabase FIRST, update local state only once it commits (see
-      // the same change in VisualsContext). The old code flipped state
+      // Write to Supabase FIRST, update local state only once it commits. The
+      // old code flipped state
       // optimistically and swallowed DB errors, so a failed write looked saved
       // locally but never persisted — the reason saves didn't sync across
       // browsers. A failure now throws so the caller can surface it.

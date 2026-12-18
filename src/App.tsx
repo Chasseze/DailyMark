@@ -16,10 +16,6 @@ const ThoughtsRoutes = lazy(() => import("./pages/ThoughtsRoutes"));
 const ThoughtsWorkspace = lazy(() => import("./pages/ThoughtsWorkspace"));
 const ThoughtsEmptyPreview = lazy(() => import("./pages/ThoughtsEmptyPreview"));
 const ThoughtView = lazy(() => import("./pages/ThoughtView"));
-const VisualsRoutes = lazy(() => import("./pages/VisualsRoutes"));
-const VisualsWorkspace = lazy(() => import("./pages/VisualsWorkspace"));
-const VisualsEmptyPreview = lazy(() => import("./pages/VisualsEmptyPreview"));
-const VisualView = lazy(() => import("./pages/VisualView"));
 const Daily = lazy(() => import("./pages/Daily"));
 const Desk = lazy(() => import("./pages/Desk"));
 const Rhythm = lazy(() => import("./pages/Rhythm"));
@@ -74,14 +70,8 @@ export default function App() {
               </Route>
               <Route path="/daily" element={<Daily />} />
             </Route>
-            {/* Same lazy-scoping as ThoughtsRoutes — the visuals catalog
-                only loads for readers who open the tab. */}
-            <Route element={<VisualsRoutes />}>
-              <Route path="/visuals" element={<VisualsWorkspace />}>
-                <Route index element={<VisualsEmptyPreview />} />
-                <Route path=":id" element={<VisualView />} />
-              </Route>
-            </Route>
+            {/* Visuals was retired; old links land on the desk. */}
+            <Route path="/visuals/*" element={<Navigate to="/desk" replace />} />
             <Route path="/rhythm" element={<Rhythm />} />
             <Route path="/settings" element={<Settings />} />
           </Route>

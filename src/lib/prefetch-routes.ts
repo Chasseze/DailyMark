@@ -5,7 +5,6 @@ const destinations: Record<string, () => Promise<unknown>> = {
   "/notes": () => import("../pages/NotesWorkspace"),
   "/daily": () => Promise.all([import("../pages/ThoughtsRoutes"), import("../pages/Daily")]),
   "/thoughts": () => Promise.all([import("../pages/ThoughtsRoutes"), import("../pages/ThoughtsWorkspace")]),
-  "/visuals": () => Promise.all([import("../pages/VisualsRoutes"), import("../pages/VisualsWorkspace")]),
   "/rhythm": () => import("../pages/Rhythm"),
   "/settings": () => import("../pages/Settings"),
 };

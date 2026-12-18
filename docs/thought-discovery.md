@@ -40,7 +40,8 @@ At 06:00 UTC the existing pg_cron job publishes up to five new pieces. It favors
 publisher variety, quality and freshness. It discards candidates over 30 days
 old from consideration. An empty queue leaves the existing archive intact.
 Live lasts 48 hours. The first release each UTC week provides the weekly pick,
-unless the reader chose a personal pin. Visuals continues its own rotation.
+unless the reader chose a personal pin. The function still rotates the
+retired Visuals table, which the app no longer shows.
 
 ## Hosted rollout
 
