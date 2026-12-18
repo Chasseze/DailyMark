@@ -8,7 +8,7 @@ from scripts import discover as worker
 NOW = datetime(2026, 12, 17, 12, tzinfo=timezone.utc)
 FEED = "https://example.org/feed"
 URL = "https://example.org/pendulums"
-TEXT = ("An experiment in clockmaking took place in a small museum. " * 5)
+TEXT = ("An experiment in clockmaking took place in a small museum. " * 15)
 RSS = f"""<rss xmlns:dc="urn:example"><channel><item>
 <title>How a pendulum keeps time</title><link>{URL}?utm_medium=rss#fragment</link>
 <pubDate>Wed, 16 Dec 2026 10:00:00 GMT</pubDate><dc:creator>Ada Example</dc:creator>
@@ -17,11 +17,20 @@ ATOM = f"""<feed xmlns="http://www.w3.org/2005/Atom"><entry>
 <title>The rhythm of time</title><link rel="self" href="{FEED}"/><link href="{URL}" />
 <author><name>Ada Example</name></author><published>2026-12-15T10:00:00Z</published>
 <summary>{TEXT}</summary></entry></feed>"""
-APPROVE = dict(grounded=True, safe=True, original=True, quality=5)
-DRAFT = dict( title="The patience of a clockmaker", collection="Science",
+APPROVE = dict(standalone=True, grounded=True, safe=True, original=True, quality=5)
+DRAFT = dict(title="The patience of a clockmaker", collection="Science",
              tags=["curiosity"], idea="Slow observation reveals small changes",
-             opening="The clock exhibition offers an invitation to slow down and notice the little things we often take for granted.",
-             reflection="On a familiar walk, choose one detail and give it a little longer than usual. How does the scene change?",
+             opening=("A museum clock had developed a curious habit of losing a little time each afternoon. "
+                      "Rather than take the mechanism apart straight away, the keeper decided to watch it "
+                      "throughout the day and record the exact moment its hands started to slip behind "
+                      "those of the other clocks in the room."),
+             context=("The notes revealed a pattern. The delay began as sunlight reached the case and ended "
+                      "when the room fell into shadow again. Moving the case away from the window stopped "
+                      "the daily drift. The test gave the keeper a practical fix, although the observations "
+                      "alone could not tell her which part of the clock was sensitive to the change."),
+             reflection=("On a familiar walk, choose one detail and give it a little longer than usual. "
+                         "Try coming back at a different hour. The same stretch of pavement might feel "
+                         "quite different once you notice where the light falls."),
              question="What has become invisible through familiarity?")
 
 
@@ -56,6 +65,29 @@ class Discovery(unittest.TestCase):
         for change in [dict(title="[Click](https://spam.test)"), dict(opening=TEXT), dict(tags=[])]:
             with patch.object(worker, "model", return_value=dict(DRAFT, **change)):
                 self.assertEqual(worker.compose(parse(RSS), [], 5), [])
+
+    def test_context_and_length_required(self):
+        self.assertEqual(parse(RSS.replace(TEXT, TEXT[:300])), [])
+        for change in [dict(context=""), dict(context=DRAFT["opening"]),
+                       dict(opening="Short text. " * 10, context="Extra details. " * 13),
+                       dict(context="Extra details. " * 55, reflection="Much longer. " * 60)]:
+            with patch.object(worker, "model", return_value=dict(DRAFT, **change)) as model:
+                self.assertEqual(worker.compose(parse(RSS), [], 5), [])
+                model.assert_called_once()
+        with patch.object(worker, "model", side_effect=[DRAFT, dict(APPROVE, standalone=False)]):
+            self.assertEqual(worker.compose(parse(RSS), [], 5), [])
+
+    def test_long_feed_preserves_outcome_for_writer_and_reviewer(self):
+        article = TEXT * 12 + "The clock recovered."
+        rows = parse(RSS.replace(TEXT, article))
+        with patch.object(worker, "model", side_effect=[DRAFT, APPROVE]) as model:
+            result, = worker.compose(rows, [], 1)
+        writer, reviewer = model.call_args_list
+        source = writer.args[1]
+        self.assertEqual(source, reviewer.args[1]["source"])
+        self.assertIn("The clock recovered.", source["text"])
+        self.assertLessEqual(len(source["text"]), 7005)
+        self.assertEqual(result["content"].split("\n\n")[1], DRAFT["context"])
 
     def test_repetition_and_review_veto(self):
         with patch.object(worker, "model", return_value=DRAFT):
