@@ -299,6 +299,14 @@ describe("buildMonth", () => {
     expect(real[real.length - 1]!.key).toBe("2026-08-03");
   });
 
+  it("stops after the current week instead of drawing empty future weeks", () => {
+    // Aug 2026 spans six rows; on Mon 3 Aug only the first two hold real days.
+    const grid = buildMonth(2026, 7, { today });
+    expect(grid.weeks).toHaveLength(2);
+    expect(grid.weeks[1][1]?.key).toBe("2026-08-03");
+    expect(grid.weeks[1].slice(2).every((d) => d === null)).toBe(true);
+  });
+
   it("renders a fully past month end to end", () => {
     const grid = buildMonth(2026, 6, { today }); // July
     expect(grid.weeks.flat().filter(Boolean)).toHaveLength(31);

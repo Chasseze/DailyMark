@@ -392,6 +392,10 @@ export function buildMonth(
 
   const weeks: (RhythmDay | null)[][] = [];
   for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  // Weeks that hold only days still to come drew as empty rows of invisible
+  // squares — a gap under the calendar for the rest of the current month.
+  // The current week stays, so today keeps its place in the row.
+  while (weeks.length > 1 && weeks[weeks.length - 1].every((day) => day === null)) weeks.pop();
 
   return {
     year,
