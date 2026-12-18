@@ -3,7 +3,7 @@ import { CONTACT_EMAIL, OPERATOR_NAME } from "../lib/legal";
 
 export default function Privacy() {
   return (
-    <LegalLayout title="Privacy Notice" updated="11 September 2026">
+    <LegalLayout title="Privacy Notice" updated="17 December 2026">
       <p className="legal__lede">
         DailyMark is a personal notes app run by an individual developer,{" "}
         <strong>{OPERATOR_NAME}</strong>. This notice describes exactly what the app
@@ -29,6 +29,15 @@ export default function Privacy() {
         <li><strong>Share links</strong> — a random token for each note or notebook you choose to share.</li>
         <li><strong>Reminders</strong> — if you turn on push notifications, the browser subscription needed to deliver them.</li>
       </ul>
+
+      <h2>How Thoughts are selected</h2>
+      <p>
+        DailyMark uses AI to draft and review reflections from public publisher
+        feeds. The model receives public material only. Your saved Thoughts and
+        topic choices help sort new pieces in your browser. Topic choices are
+        saved with your account. Recent reading interests stay in memory while
+        you browse Thoughts and are discarded when you leave the section.
+      </p>
 
       <h2>What is stored on your device</h2>
       <p>

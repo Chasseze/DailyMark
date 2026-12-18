@@ -14,6 +14,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+      - run: python3 -B -m unittest discover -s tests -p "test_discovery.py"
       - run: npm run build
       - run: npm audit --audit-level=moderate
       - uses: supabase/setup-cli@v1
@@ -22,6 +23,7 @@ jobs:
       - run: supabase start -x studio,imgproxy,logflare,vector,supavisor
       - run: docker exec -i supabase_db_workspace psql -U postgres -d postgres -v ON_ERROR_STOP=1 < tests/security.sql
       - run: docker exec -i supabase_db_workspace psql -U postgres -d postgres -v ON_ERROR_STOP=1 < tests/thought-sources.sql
+      - run: docker exec -i supabase_db_workspace psql -U postgres -d postgres -v ON_ERROR_STOP=1 < tests/discovery.sql
       - run: mkdir -p work && supabase status -o json > work/local-status.json
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser

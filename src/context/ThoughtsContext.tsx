@@ -1,3 +1,6 @@
+import { useLocation } from "react-router-dom";
+import { usePrefs } from "./prefs-context";
+import { rankDrop } from "../lib/discovery";
 import {
   useCallback,
   useEffect,
@@ -26,7 +29,7 @@ function normalizeThought(row: Thought): Thought {
 
 /**
  * The database owns `published_at` now — migration 0010 schedules
- * `promote_daily_drops()` to publish a fixed number of pieces per day, so
+ * `promote_daily_drops()` to publish up to five queued pieces per day, so
  * stored dates are real and stable. The client must NOT rewrite them: doing
  * that was what made the same row report a different publish date on every
  * visit, and made "new" never actually new.
@@ -152,17 +155,30 @@ function ThoughtsAccountProvider({ children, userId }: { children: ReactNode; us
     };
   }, [fetchAll]);
 
-  const featured = useMemo(
-    () => pickLiveThoughts(catalog, now, bookmarkIds),
-    [catalog, now, bookmarkIds],
-  );
-
   const saved = useMemo(() => {
     const byId = new Map(catalog.map((t) => [t.id, t]));
     return [...bookmarkIds]
       .map((id) => sources.get(id)?.snapshot ?? byId.get(id))
       .filter((t): t is Thought => Boolean(t));
   }, [catalog, bookmarkIds, sources]);
+
+  const { prefs } = usePrefs();
+  const { pathname } = useLocation();
+  const [reads, setReads] = useState<string[]>([]);
+  // Session-only topic signals. Ignore quick taps and background tabs.
+  useEffect(() => {
+    const article = catalog.find((t) => pathname === "/thoughts/" + t.id);
+    if (!article?.collection) return;
+    const timer = window.setTimeout(() => {
+      if (!document.hidden) setReads((prev) => [...prev.slice(-11), article.collection]);
+    }, 15_000);
+    return () => window.clearTimeout(timer);
+  }, [catalog, pathname]);
+
+  const featured = useMemo(
+    () => rankDrop(pickLiveThoughts(catalog, now, bookmarkIds), saved, prefs.thoughtTopics, reads),
+    [catalog, now, bookmarkIds, saved, prefs.thoughtTopics, reads],
+  );
 
   const pinned = useMemo(
     () => (pinnedId ? (catalog.find((t) => t.id === pinnedId) ?? null) : null),
@@ -244,6 +260,16 @@ function ThoughtsAccountProvider({ children, userId }: { children: ReactNode; us
     },
     [userId],
   );
+
+  // Refresh at the publication boundary even if a reader left the tab open.
+  useEffect(() => {
+    if (!userId) return;
+    const next = new Date();
+    next.setUTCHours(6, 5, 0, 0);
+    if (next.getTime() <= Date.now()) next.setUTCDate(next.getUTCDate() + 1);
+    const timer = window.setTimeout(() => void refresh(), next.getTime() - Date.now());
+    return () => window.clearTimeout(timer);
+  }, [refresh, userId, now]);
 
   const rotationHint = useMemo(
     () => liveFeedLabel(featured, now),

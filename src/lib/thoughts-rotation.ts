@@ -1,12 +1,12 @@
 import type { Thought } from "./types";
 
-/** At least this many fresh pieces are meant to drop each day. */
-export const DROPS_PER_DAY = 3;
+/** Maximum new reflections per UTC day, matching the publication job. */
+export const DROPS_PER_DAY = 5;
 /** A live piece leaves the feed after this many days unless saved. */
 export const LIVE_MAX_AGE_DAYS = 2;
 
 const MS_PER_DAY = 86_400_000;
-/** Even spacing between consecutive drops (3/day → one every 8 hours). */
+/** Spacing for the bundled offline demo only. */
 const DROP_INTERVAL_MS = MS_PER_DAY / DROPS_PER_DAY;
 
 /** When this piece drops off the live feed (published_at + LIVE_MAX_AGE_DAYS). */
@@ -54,7 +54,7 @@ export function pickRotatingThoughts(
 
 /** Friendly sidebar hint for how long the freshest live piece still has. */
 export function liveFeedLabel(live: readonly Thought[], date = new Date()): string {
-  if (live.length === 0) return "New drops arrive daily";
+  if (live.length === 0) return "Check back for new drops";
 
   let soonestExpiry = Infinity;
   for (const thought of live) {
@@ -104,7 +104,7 @@ export function nextLiveBoundary(
 
 /**
  * Restage a fixed catalog onto the drop cadence ending at `date`, spacing
- * pieces one `DROP_INTERVAL_MS` apart (3/day), so local demo / bundled
+ * pieces one `DROP_INTERVAL_MS` apart, so local demo / bundled
  * fallback always has a real live window with several fresh pieces.
  */
 export function withDropCadenceDates(

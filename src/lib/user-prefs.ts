@@ -9,6 +9,7 @@ import type { Theme } from "./types";
 
 export type UserPrefs = {
   version: 1;
+  thoughtTopics?: Record<string, number>;
   savedSearches?: string[];
   draftRecovery?: boolean;
   theme?: Theme;
@@ -46,6 +47,10 @@ export function normalizePrefs(raw: unknown): UserPrefs {
       : undefined;
   return {
     version: 1,
+    thoughtTopics: o.thoughtTopics && typeof o.thoughtTopics === "object"
+      ? Object.fromEntries(Object.entries(o.thoughtTopics)
+          .filter(([name, value]) => name.length <= 48 && (value === 1 || value === -1))
+          .slice(0, 60)) : {},
     savedSearches: Array.isArray(o.savedSearches) ? o.savedSearches.filter((q): q is string => typeof q === "string" && q.length <= 200).slice(0,20) : [],
     draftRecovery: o.draftRecovery === true,
     theme,
@@ -59,6 +64,7 @@ export function normalizePrefs(raw: unknown): UserPrefs {
 export function mergePrefs(base: UserPrefs, patch: Partial<UserPrefs>): UserPrefs {
   return {
     version: 1,
+    thoughtTopics: patch.thoughtTopics ?? base.thoughtTopics,
     savedSearches: patch.savedSearches ?? base.savedSearches,
     draftRecovery: patch.draftRecovery ?? base.draftRecovery,
     theme: patch.theme ?? base.theme,

@@ -111,7 +111,7 @@ describe("withDropCadenceDates", () => {
     const newest = new Date(staged[2].published_at);
     const middle = new Date(staged[1].published_at);
     expect(newest.getTime()).toBe(now.getTime());
-    // Consecutive drops are one even interval apart: 3/day → every 8h.
+    // Consecutive drops are one even interval apart: based on the configured daily count.
     expect(newest.getTime() - middle.getTime()).toBe(DAY / DROPS_PER_DAY);
   });
 

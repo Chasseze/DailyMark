@@ -1,3 +1,4 @@
+import { weekOf } from "../lib/discovery";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useStreak } from "../hooks/useStreak";
@@ -91,7 +92,9 @@ export default function Daily() {
   const { streak } = useStreak();
   const { user } = useAuth();
   const { addNote, notes, inboxId } = useNotes();
-  const { pinned } = useThoughts();
+  const { pinned: personalPin, catalog } = useThoughts();
+  const week = weekOf(new Date());
+  const pinned = personalPin ?? catalog.find((item) => item.featured_week === week);
   const navigate = useNavigate();
   const key = useMemo(() => dateKey(), []);
   const seed = useMemo(() => daySeed(key), [key]);

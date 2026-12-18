@@ -294,3 +294,34 @@ test("the snapshot export remains valid during concurrent personal-version creat
     sql(`delete from public.thoughts where id='${concurrentId}'`);
   }
 });
+
+test("web reflections retain attribution and topic feedback through saving and archiving", async ({ page }) => {
+  const id = randomUUID();
+  sql(`insert into public.thoughts(id,title,content,author,source_name,source_url,source_title,
+    source_published_at,collection) values('${id}','A different view of time','A reflection about clocks.',
+    'Ada Example','Example Science','https://example.org/clocks','The science of pendulums',
+    now()-interval '3 days','Science')`);
+  try {
+    await signIn(page);
+    await page.goto("/thoughts");
+    await page.getByRole("link", { name: /A different view of time/ }).click();
+    await expect(page.getByText(/AI-assisted reflection/)).toBeVisible();
+    await expect(page.getByText("The science of pendulums")).toBeVisible();
+    await expect(page.getByRole("link", { name: /View original/ })).toHaveAttribute("href", "https://example.org/clocks");
+    const positive = page.getByRole("button", { name: "More often" });
+    const updated = page.waitForResponse("**/rest/v1/rpc/patch_user_prefs");
+    await positive.click();
+    expect((await updated).ok()).toBeTruthy();
+    await page.getByRole("button", { name: "Save thought", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Saved source", exact: true })).toBeVisible();
+    sql(`update public.thoughts set published_at=now()-interval '4 days' where id='${id}'`);
+    await page.goto("/thoughts");
+    await page.getByRole("button", { name: "Library", exact: true }).click();
+    await page.getByPlaceholder("Search library…").fill("pendulums");
+    await page.getByRole("link", { name: /A different view of time/ }).click();
+    await expect(positive).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByText("The science of pendulums")).toBeVisible();
+  } finally {
+    sql(`delete from public.thoughts where id='${id}'`);
+  }
+});

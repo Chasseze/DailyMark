@@ -88,6 +88,10 @@ export type LibraryCollectionItemRow = {
 
 /** Curated shared stories — read-only for signed-in users. */
 export type ThoughtRow = {
+  // Optional on historical snapshots and imported backups.
+  source_title?: string | null;
+  source_published_at?: string | null;
+  featured_week?: string | null;
   id: string;
   title: string;
   content: string;

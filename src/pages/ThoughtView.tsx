@@ -1,3 +1,6 @@
+import { usePrefs } from "../context/prefs-context";
+import { sourceWebUrl } from "../lib/thought-source";
+import { weekOf } from "../lib/discovery";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import Markdown from "../components/Markdown";
@@ -142,11 +145,11 @@ function ThoughtArticle({ thought }: { thought: Thought }) {
       const personal = version === "mine" && source?.note_id;
       const url = personal
         ? shareUrl(await createNoteShare(personal))
-        : thought.source_url || window.location.href;
+        : sourceWebUrl(thought.source_url) || window.location.href;
       const text = personal
         ? `Personal version of ${thought.title} — based on ${credit || "a DailyMark curated reflection"}`
         : credit
-          ? `${thought.title} — ${credit}`
+          ? thought.source_title ? `${thought.title} · DailyMark reflection inspired by ${thought.source_title} — ${credit}` : `${thought.title} — ${credit}`
           : thought.title;
       if (typeof navigator !== "undefined" && navigator.share) {
         await navigator.share({ title: thought.title, text, url });
@@ -407,7 +410,7 @@ function ThoughtArticle({ thought }: { thought: Thought }) {
                 Off the live feed
               </span>
             )}
-            {isPinned && (
+            {(isPinned || (!pinned && thought.featured_week === weekOf(new Date()))) && (
               <span className="rounded-md bg-accent-soft px-2 py-0.5 text-xs font-semibold uppercase tracking-wider text-accent-ink">
                 Thought of the week
               </span>
@@ -420,7 +423,7 @@ function ThoughtArticle({ thought }: { thought: Thought }) {
           </div>
           {onLiveShelf && (
             <p className="mb-3 text-xs text-muted">
-              Chosen for today’s drop · rotates off{" "}
+              In Live until{" "}
               {liveExpiresAt(thought).toLocaleDateString(undefined, {
                 month: "short",
                 day: "numeric",
@@ -433,7 +436,9 @@ function ThoughtArticle({ thought }: { thought: Thought }) {
           </h1>
           <p className="mb-4 text-xs text-muted">
             {date}
-            {thought.author ? ` · ${thought.author}` : ""}
+            {thought.source_title
+              ? ` · ${Math.max(1, Math.ceil(thought.content.split(/\s+/).length / 200))} min read · AI-assisted reflection`
+              : thought.author ? ` · ${thought.author}` : ""}
           </p>
 
           {thought.tags.length > 0 && (
@@ -458,6 +463,7 @@ function ThoughtArticle({ thought }: { thought: Thought }) {
           </div>
 
           <ThoughtAttribution thought={thought} />
+          {thought.collection && <TopicFeedback topic={thought.collection} />}
           <LibraryCollectionBar kind="thought" itemId={thought.id} />
         </article>
       )}
@@ -600,8 +606,48 @@ function PinIcon({ filled }: { filled: boolean }) {
   );
 }
 
+function TopicFeedback({ topic }: { topic: string }) {
+  const { prefs, patchPrefs, loading } = usePrefs();
+  const current = prefs.thoughtTopics?.[topic];
+  function choose(value: number) {
+    const next = { ...prefs.thoughtTopics };
+    if (current === value) delete next[topic];
+    else next[topic] = value;
+    void patchPrefs({ thoughtTopics: next });
+  }
+  return (
+    <div className="my-5 text-sm text-muted">
+      <p>How often should {topic} appear near the top of Live?</p>
+      <div className="mt-2 flex gap-2">
+        {[1, -1].map((value) => (
+          <button key={value} type="button" disabled={loading} aria-pressed={current === value}
+            className="rounded-xl bg-surface-2 px-4 py-2 text-ink-soft aria-pressed:bg-accent-soft aria-pressed:text-accent-ink"
+            onClick={() => choose(value)}>
+            {value === 1 ? "More often" : "Less often"}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Always shown — points readers back to the original owner / source. */
 function ThoughtAttribution({ thought }: { thought: Thought }) {
+  const url = sourceWebUrl(thought.source_url);
+  if (thought.source_title) {
+    return (
+      <aside aria-label="Source attribution" className="thought-attribution mt-8 border-t border-line pt-4">
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted">Based on a publisher feed</p>
+        <p className="mt-2 text-sm text-ink">{thought.source_title}</p>
+        <p className="mt-1 text-sm text-muted">
+          {[thought.author, thought.source_name, thought.source_published_at &&
+            new Date(thought.source_published_at).toLocaleDateString()].filter(Boolean).join(" · ")}
+        </p>
+        {url && <a className="mt-3 inline-flex text-sm text-accent-ink" href={url}
+          target="_blank" rel="noopener noreferrer">View original →</a>}
+      </aside>
+    );
+  }
   const sourceLabel = thought.source_name || "the original publication";
   const byline = thought.author
     ? `${thought.author}${thought.source_name ? ` · ${thought.source_name}` : ""}`
@@ -621,9 +667,9 @@ function ThoughtAttribution({ thought }: { thought: Thought }) {
         <span className="text-ink-soft">{byline}</span>.
         {thought.source_url ? " Please read and support the source." : ""}
       </p>
-      {thought.source_url && (
+      {url && (
         <a
-          href={thought.source_url}
+          href={url}
           target="_blank"
           rel="noreferrer noopener"
           className="mt-3 inline-flex text-sm font-medium text-accent-ink hover:text-accent"

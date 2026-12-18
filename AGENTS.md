@@ -67,24 +67,17 @@ anyone who has already visited.
 
 ### Daily drops (Thoughts + Visuals live feeds)
 
-`published_at` is owned by the **database**, not the client. Migration
-`0010_daily_drops.sql` installs `public.promote_daily_drops(p_count, p_force)`
-and schedules it via pg_cron at 06:00 UTC. Each run publishes `p_count`
-(default 3) rows per tab, chosen least-recently-published first among rows
-that are not already live. A `daily_drop_runs` row makes it idempotent, so a
-retry or manual call on the same day promotes nothing (pass `p_force => true`
-to override).
+The database owns `published_at`. Migration 0010 schedules
+`public.promote_daily_drops(p_count, p_force)` at 06:00 UTC. Migration
+`20261217000100_thought_discovery.sql` replaces its implementation.
+Visuals still rotates three items. Thoughts publishes up to five new
+queue entries per UTC date. Never change an existing Thought's publication
+date to refill Live, including when the queue is empty.
 
-- The client **must never rewrite `published_at`.** It used to, which meant the
-  same row reported a different publish date on every visit and nothing was
-  ever genuinely new. The only remaining restage is the bundled fallback bank,
-  for offline / unconfigured builds.
-- The live window (`LIVE_MAX_AGE_DAYS = 2`) lives in
-  `src/lib/{thoughts,visuals}-rotation.ts` and is mirrored by `v_live_days`
-  inside the function — change both together.
-- **The pool is the content lever.** Insert more rows into `thoughts` /
-  `visuals` and the cycle before anything repeats lengthens automatically;
-  18 rows at 3/day is a 6-day cycle. No code change needed.
+- See `docs/thought-discovery.md` for feed setup and verification.
+- Keep the two-day live window in `src/lib/{thoughts,visuals}-rotation.ts`.
+  Visuals also uses that window in the publication function.
+- Only the bundled offline demo stages synthetic dates.
 - If pg_cron cannot be enabled on the project the migration still applies (it
   degrades with a `NOTICE`); schedule `select public.promote_daily_drops(3);`
   externally in that case.

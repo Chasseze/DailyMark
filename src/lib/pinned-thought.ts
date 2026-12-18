@@ -1,3 +1,4 @@
+import { weekOf } from "./discovery";
 import { requireSupabase } from "./supabase";
 
 /**
@@ -27,13 +28,11 @@ export async function loadPinnedThought(): Promise<PinnedThought | null> {
       .eq("id", uid)
       .maybeSingle();
     const id = profileError ? null : profile?.pinned_thought_id ?? null;
-    if (!id) return null;
-
-    const { data, error } = await db
-      .from("thoughts")
-      .select("id,title")
-      .eq("id", id)
-      .maybeSingle();
+    const query = db.from("thoughts").select("id,title");
+    const { data, error } = await (id
+      ? query.eq("id", id)
+      : query.eq("featured_week", weekOf(new Date()))
+    ).maybeSingle();
     if (error || !data) return null;
     return { id: data.id, title: data.title };
   } catch {

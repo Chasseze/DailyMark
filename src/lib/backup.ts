@@ -84,6 +84,10 @@ export function parseBackup(raw: string): Backup {
           t.published_at,
           t.created_at,
         ].some((v) => typeof v !== "string") ||
+        (t.source_title != null && typeof t.source_title !== "string") ||
+        (t.source_published_at != null && (typeof t.source_published_at !== "string" ||
+          !Number.isFinite(Date.parse(t.source_published_at)))) ||
+        (t.featured_week != null && typeof t.featured_week !== "string") ||
         !Array.isArray(t.tags) ||
         t.tags.some((v) => typeof v !== "string") ||
         (s.note_id !== null &&

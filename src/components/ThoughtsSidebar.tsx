@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { NavLink, useParams } from "react-router-dom";
 import { useThoughts, type ThoughtsShelf } from "../context/thoughts-context";
-import { isWithinLiveWindow } from "../lib/thoughts-rotation";
+import { weekOf } from "../lib/discovery";
 import type { Thought } from "../lib/types";
 import ThoughtsLoadError from "./ThoughtsLoadError";
 
@@ -16,7 +16,7 @@ export default function ThoughtsSidebar() {
     featured,
     saved,
     catalog,
-    pinned,
+    pinned: personalPin,
     bookmarkIds,
     sources,
     loading,
@@ -25,6 +25,7 @@ export default function ThoughtsSidebar() {
   } = useThoughts();
   const { id: selectedId } = useParams<{ id?: string }>();
   const [search, setSearch] = useState("");
+  const [visible, setVisible] = useState(30);
   const [activeCollection, setActiveCollection] = useState<string | null>(null);
   const [shelf, setShelf] = useState<ThoughtsShelf>("live");
 
@@ -45,11 +46,12 @@ export default function ThoughtsSidebar() {
       list = list.filter((t) => t.collection === activeCollection);
     }
     if (search.trim()) {
-      const q = search.toLowerCase();
+      const q = search.trim().toLowerCase();
       list = list.filter(
         (t) =>
           t.title.toLowerCase().includes(q) ||
-          t.preview.toLowerCase().includes(q) ||
+          t.content.toLowerCase().includes(q) ||
+          t.source_title?.toLowerCase().includes(q) ||
           t.author.toLowerCase().includes(q) ||
           t.source_name.toLowerCase().includes(q) ||
           t.collection.toLowerCase().includes(q) ||
@@ -59,11 +61,13 @@ export default function ThoughtsSidebar() {
     return list;
   }, [shelfList, activeCollection, search]);
 
+  const week = weekOf(new Date());
+  const pinned = personalPin ?? catalog.find((item) => item.featured_week === week);
   // Pinned only stays on Live while it is still fresh and unsaved.
   const showPinnedCard =
     shelf === "live" &&
     pinned != null &&
-    isWithinLiveWindow(pinned) &&
+    filtered.includes(pinned) &&
     !bookmarkIds.has(pinned.id);
   const listItems =
     showPinnedCard && pinned
@@ -91,6 +95,7 @@ export default function ThoughtsSidebar() {
           <button
             type="button"
             onClick={() => {
+              setVisible(30);
               setShelf("live");
               setActiveCollection(null);
             }}
@@ -106,6 +111,7 @@ export default function ThoughtsSidebar() {
           <button
             type="button"
             onClick={() => {
+              setVisible(30);
               setShelf("saved");
               setActiveCollection(null);
             }}
@@ -121,6 +127,7 @@ export default function ThoughtsSidebar() {
           <button
             type="button"
             onClick={() => {
+              setVisible(30);
               setShelf("library");
               setActiveCollection(null);
             }}
@@ -150,9 +157,9 @@ export default function ThoughtsSidebar() {
           <input
             type="search"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setVisible(30); }}
             placeholder={
-              shelf === "live" ? "Search live feed…" : "Search saved…"
+              shelf === "live" ? "Search live feed…" : shelf === "library" ? "Search library…" : "Search saved…"
             }
             className="w-full rounded-xl border border-line bg-surface py-2.5 pl-10 pr-4 text-sm text-ink placeholder-faint focus:border-accent/50 focus:outline-none"
           />
@@ -220,15 +227,14 @@ export default function ThoughtsSidebar() {
             )}
             {shelf === "live" && !search && !activeCollection && (
               <p className="mt-2 text-xs text-muted">
-                A few fresh pieces drop every day and stay live for 2 days, then
-                drop off unless you save them.
+                New reflections stay here for two days. Find earlier pieces in the Library.
               </p>
             )}
           </div>
         ) : (
           <nav
             className="notes-file-list"
-            aria-label={shelf === "live" ? "Live thoughts" : "Saved thoughts"}
+            aria-label={shelf === "live" ? "Live thoughts" : shelf === "saved" ? "Saved thoughts" : "Thought library"}
           >
             {showPinnedCard && pinned && (
               <PinnedThoughtCard
@@ -237,7 +243,7 @@ export default function ThoughtsSidebar() {
                 bookmarkIds={bookmarkIds}
               />
             )}
-            {listItems.map((thought) => (
+            {listItems.slice(0, visible).map((thought) => (
               <ThoughtCard
                 key={thought.id}
                 thought={thought}
@@ -246,6 +252,12 @@ export default function ThoughtsSidebar() {
                 hasPersonalVersion={Boolean(sources.get(thought.id)?.note_id)}
               />
             ))}
+            {listItems.length > visible && (
+              <button type="button" className="rounded-xl bg-surface py-3 text-sm text-accent-ink"
+                onClick={() => setVisible((n) => n + 30)}>
+                Show more
+              </button>
+            )}
           </nav>
         )}
       </div>
@@ -345,7 +357,7 @@ function ThoughtCard({
 
       <p className="mt-1 text-xs font-medium uppercase tracking-[0.08em] text-muted">
         {date}
-        {thought.author ? ` · ${thought.author}` : ""}
+        {thought.source_title ? ` · ${thought.source_name}` : thought.author ? ` · ${thought.author}` : ""}
         {thought.collection ? ` · ${thought.collection}` : ""}
       </p>
 
