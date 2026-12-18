@@ -168,8 +168,12 @@ DRAFT_FIELDS = {
     "collection": {"type": "string", "enum": CATEGORIES},
     "tags": {"type": "array", "items": STRING, "minItems": 1, "maxItems": 4},
     "opening": STRING,
+    "background": STRING,
     "context": STRING,
+    "evidence": STRING,
+    "outcome": STRING,
     "reflection": STRING,
+    "example": STRING,
     "question": STRING,
 }
 REVIEW_FIELDS = {
@@ -187,14 +191,17 @@ def compose(rows, history, limit):
         source = dict(headline=row["source_title"], text=row["excerpt"])
         draft = model("""Write a self-contained DailyMark story in your own plain English.
 Give it a specific title, a category, two short tags and a 10-140 character takeaway as idea.
-A reader should understand the story without opening the source. Use three paragraphs:
-Plan for about 190 words total. Rephrase from scratch, never reuse a sequence
-of ten source words. Each paragraph must be a single line of complete sentences.
-Opening (four sentences, about 65 words): lead with what happened or what the author argues. Name
-the people or institution involved when known and explain the problem at stake.
-Context (five sentences, about 80 words): explain how or why, with concrete evidence or an example
-from the source. Give the outcome and preserve important limits or uncertainty.
-Reflection (three sentences, about 45 words): connect the implications to an everyday situation.
+A reader should understand the story without opening the source. Write each
+of these seven fields as two complete sentences of 25-35 words total. They
+will be joined in order, so each must advance the story without repetition.
+Use your own phrasing throughout. Never reuse ten consecutive source words.
+opening: lead with what happened or the central argument. Identify who is involved.
+background: describe the problem and why it matters to the people involved.
+context: explain how the process works or how the investigation was conducted.
+evidence: give a specific supporting detail or concrete example from the source.
+outcome: explain what changed or what the author concludes. Preserve uncertainty.
+reflection: explain the practical meaning for a reader in everyday language.
+example: illustrate this with a relatable hypothetical situation.
 Finish with one short open question in question. No filler, quotes, markdown,
 links, medical or financial advice. Never invent details or imply causation
 from correlation. If the source is too thin, leave context empty.""", source, DRAFT_FIELDS)
@@ -202,13 +209,15 @@ from correlation. If the source is too thin, leave context empty.""", source, DR
         if (draft.get("collection") not in CATEGORIES or not isinstance(tags, list)
                 or not 1 <= len(tags) <= 4 or not all(valid_text(t, 2, 36) for t in tags)
                 or not all(valid_text(draft.get(k), lo, hi) for k, lo, hi in [
-                    ("idea", 10, 140), ("title", 5, 120), ("opening", 90, 850),
-                    ("context", 150, 850), ("reflection", 90, 850), ("question", 15, 240)])
+                    ("idea", 10, 140), ("title", 5, 120), ("opening", 50, 500),
+                    ("background", 40, 500), ("context", 40, 500), ("evidence", 40, 500),
+                    ("outcome", 40, 500), ("reflection", 50, 500), ("example", 40, 500), ("question", 15, 240)])
                 or not draft["question"].endswith("?")):
             print("::notice::Skipped malformed draft. Field lengths",
                   [len(str(draft.get(k, ""))) for k in DRAFT_FIELDS])
             continue
-        paragraphs = [draft[k].strip() for k in ("opening", "context", "reflection")]
+        paragraphs = [" ".join(draft[k].strip() for k in group) for group in (
+            ("opening", "background"), ("context", "evidence", "outcome"), ("reflection", "example"))]
         body = "\n\n".join([*paragraphs, "## Something to reflect on", draft["question"]])
         count = sum(len(p.split()) for p in paragraphs)
         if not 140 <= count <= 225 or len(body) > 2400 or similar(*paragraphs[:2]):

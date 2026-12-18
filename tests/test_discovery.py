@@ -20,17 +20,13 @@ ATOM = f"""<feed xmlns="http://www.w3.org/2005/Atom"><entry>
 APPROVE = dict(standalone=True, grounded=True, safe=True, original=True, quality=5)
 DRAFT = dict(title="The patience of a clockmaker", collection="Science",
              tags=["curiosity"], idea="Slow observation reveals small changes",
-             opening=("A museum clock had developed a curious habit of losing a little time each afternoon. "
-                      "Rather than take the mechanism apart straight away, the keeper decided to watch it "
-                      "throughout the day and record the exact moment its hands started to slip behind "
-                      "those of the other clocks in the room."),
-             context=("The notes revealed a pattern. The delay began as sunlight reached the case and ended "
-                      "when the room fell into shadow again. Moving the case away from the window stopped "
-                      "the daily drift. The test gave the keeper a practical fix, although the observations "
-                      "alone could not tell her which part of the clock was sensitive to the change."),
-             reflection=("On a familiar walk, choose one detail and give it a little longer than usual. "
-                         "Try coming back at a different hour. The same stretch of pavement might feel "
-                         "quite different once you notice where the light falls."),
+             opening="A museum clock had developed a curious habit of losing a little time each afternoon. Rather than take the mechanism apart straight away,",
+             background="the keeper decided to watch it throughout the day and record the exact moment its hands started to slip behind those of the other clocks in the room.",
+             context="The notes revealed a pattern. The delay began as sunlight reached the case and ended when the",
+             evidence="room fell into shadow again. Moving the case away from the window stopped the daily drift. The test gave the",
+             outcome="keeper a practical fix, although the observations alone could not tell her which part of the clock was sensitive to the change.",
+             reflection="On a familiar walk, choose one detail and give it a little longer than usual. Try coming back at",
+             example="a different hour. The same stretch of pavement might feel quite different once you notice where the light falls.",
              question="What has become invisible through familiarity?")
 
 
@@ -68,9 +64,9 @@ class Discovery(unittest.TestCase):
 
     def test_context_and_length_required(self):
         self.assertEqual(parse(RSS.replace(TEXT, TEXT[:300])), [])
-        for change in [dict(context=""), dict(context=DRAFT["opening"]),
-                       dict(opening="Short text. " * 10, context="Extra details. " * 13),
-                       dict(context="Extra details. " * 55, reflection="Much longer. " * 60)]:
+        for change in [dict(context=""), dict(context=DRAFT["opening"], evidence=DRAFT["background"], outcome=DRAFT["background"]),
+                       dict(opening="Short text. " * 5, context="Extra details. " * 3),
+                       dict(context="Extra details. " * 31, reflection="Much longer. " * 35)]:
             with patch.object(worker, "model", return_value=dict(DRAFT, **change)) as model:
                 self.assertEqual(worker.compose(parse(RSS), [], 5), [])
                 model.assert_called_once()
@@ -87,7 +83,8 @@ class Discovery(unittest.TestCase):
         self.assertEqual(source, reviewer.args[1]["source"])
         self.assertIn("The clock recovered.", source["text"])
         self.assertLessEqual(len(source["text"]), 7005)
-        self.assertEqual(result["content"].split("\n\n")[1], DRAFT["context"])
+        self.assertEqual(result["content"].split("\n\n")[1],
+                         " ".join(DRAFT[k] for k in ("context", "evidence", "outcome")))
 
     def test_repetition_and_review_veto(self):
         with patch.object(worker, "model", return_value=DRAFT):
