@@ -144,6 +144,10 @@ test("compact note details and keyboard save work on a narrow screen", async ({ 
 
 test("Desk supports quick capture, direct editing and keyboard search", async ({ page }) => {
   await page.getByRole("link", { name: "Desk", exact: true }).first().click();
+  // The notes sidebar has its own "Jot a note" bar, which opens the editor.
+  // Leaving the editor waits for its save, so type only once the Desk is open.
+  await expect(page).toHaveURL(/\/desk$/);
+  await expect(page.getByRole("heading", { name: "Recent notes" })).toBeVisible();
   const capture = page.getByLabel("Jot a note", { exact: true });
   await capture.fill("Weekend sketchbook");
   await capture.press("Enter");
