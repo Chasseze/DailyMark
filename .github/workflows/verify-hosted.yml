@@ -1,0 +1,32 @@
+name: Verify hosted Thoughts
+on:
+  push:
+    branches: [release/check-thoughts]
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check schedule and read hosted queue count
+        env:
+          ENABLED: ${{ vars.THOUGHT_DISCOVERY_ENABLED }}
+          URL: ${{ vars.SUPABASE_URL }}
+          KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os, json, http.client
+          url, key = os.environ['URL'].rstrip('/'), os.environ['KEY']
+          def fail(reason):
+              print('::error::'+reason)
+              raise SystemExit(1)
+          if os.environ['ENABLED'] != 'true': fail('Check THOUGHT_DISCOVERY_ENABLED')
+          if url != 'https://tekzjuuerbozevmznymd.supabase.co': fail('Check SUPABASE_URL')
+          if not key: fail('Missing SUPABASE_SERVICE_ROLE_KEY')
+          headers = {'apikey':key,'Content-Type':'application/json'}
+          if not key.startswith('sb_secret_'): headers['Authorization']='Bearer '+key
+          conn = http.client.HTTPSConnection('tekzjuuerbozevmznymd.supabase.co',timeout=20)
+          conn.request('POST','/rest/v1/rpc/thought_discovery_state',b'{"urls":[]}',headers)
+          response = conn.getresponse()
+          if response.status != 200: fail('Hosted queue check HTTP '+str(response.status))
+          print('::notice::Hosted queue connected. Pending '+str(int(json.load(response)['pending'])))
+          PY
