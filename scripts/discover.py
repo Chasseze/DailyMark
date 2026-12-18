@@ -46,7 +46,7 @@ def request(url, body=None, headers=None):
     with urllib.request.build_opener(NoRedirect).open(req, timeout=420 if url == MODEL_URL else 15) as response:
         data = response.read(4_000_001)
         if url == MODEL_URL:
-            print("::notice::Model response", response.status, response.headers.get_content_type(), len(data), "bytes")
+            print("Model response", response.status, response.headers.get_content_type(), len(data), "bytes")
     if len(data) > 4_000_000:
         raise ValueError("oversized response")
     return data if body is None else json.loads(data)
@@ -159,7 +159,7 @@ def compose(rows, history, limit):
     sources = [dict(id=i, headline=r["source_title"], text=r["excerpt"][:1300]) for i, r in enumerate(rows)]
     print("::notice::Drafting from", len(sources), "articles")
     answer = model("""You edit DailyMark, a thoughtful journal for a global audience.
-Pick at most five distinct useful ideas grounded in the supplied excerpts. Skip thin,
+Review all five excerpts. Write one reflection for each suitable excerpt, using its exact integer id. Skip thin,
 promotional, sensational, unsafe or speculative material, medical/financial advice,
 and repeats of past themes even if worded differently. Never fabricate facts,
 quotes, people or studies. In original English prose write a warm, concrete
@@ -170,6 +170,7 @@ quotations. Use plain text only. Output {"drafts":[{"id":0,"title":"5-120 chars"
 "reflection":"a relatable everyday application","question":"one open question?"}]}.
 Aim for 80-130 words total per draft. Return an empty list when none qualify.""",
                    dict(sources=sources, previous=history, categories=CATEGORIES))
+    print("::notice::Received", len(answer["drafts"]), "candidate drafts")
     drafts = {}
     for draft in answer["drafts"][:5]:
         i = draft.get("id")
@@ -230,11 +231,12 @@ def run(dry_run):
     for name, feed in FEEDS:
         try:
             rows = parse_feed(name, feed, request(feed), now)
-            print("::notice::", name, len(rows), "eligible items")
+            print(name, len(rows), "eligible items")
             if rows:
                 feeds.append(rows)
         except (OSError, ValueError, ET.ParseError) as exc:
             print("::warning::Skipped", name, type(exc).__name__)
+    print("::notice::Eligible items", sum(map(len, feeds)), "from", len(feeds), "feeds")
     if not feeds:
         raise RuntimeError("No eligible sources. Check feed access and timestamps.")
     # Interleave publishers and vary who gets first choice across the four runs.
@@ -268,7 +270,7 @@ def run(dry_run):
             display = re.sub(r"[^\w .,?!'-]", "", draft["title"])
             print("::notice::" + draft["source_name"] + " - " + display)
         if not approved:
-            print("::warning::No drafts passed editorial review")
+            raise RuntimeError("No drafts passed the preview. Inspect source quality and model output.")
     elif approved:
         print("Queued", rpc("queue_thoughts", {"items": approved}))
     else:

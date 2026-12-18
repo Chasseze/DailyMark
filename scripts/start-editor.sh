@@ -12,10 +12,8 @@ test -x "$server"
 repo=unsloth/Qwen3-4B-Instruct-2507-GGUF
 file=Qwen3-4B-Instruct-2507-Q4_K_M.gguf
 echo "Fetching the Qwen3 model"
-"${curlbin[@]}" "https://huggingface.co/api/models/$repo?blobs=true" -o metadata.json
-revision=$(jq -er '.sha' metadata.json)
-digest=$(jq -er --arg file "$file" '.siblings[] | select(.rfilename==$file) | .lfs.sha256' metadata.json)
-[[ $revision =~ ^[0-9a-f]{40}$ && $digest =~ ^[0-9a-f]{64}$ ]]
+revision=a06e946bb6b655725eafa393f4a9745d460374c9
+digest=3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597
 echo "::notice::Model $revision $digest"
 "${curlbin[@]}" "https://huggingface.co/$repo/resolve/$revision/$file" -o model.gguf
 echo "$digest  model.gguf" | sha256sum --check

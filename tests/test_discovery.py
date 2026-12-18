@@ -83,5 +83,6 @@ class Discovery(unittest.TestCase):
               patch.object(worker, "model", return_value={"drafts": []}),
               patch.object(worker, "rpc") as rpc):
             clock.now.return_value = NOW
-            worker.run(True)
+            with self.assertRaisesRegex(RuntimeError, "No drafts"):
+                worker.run(True)
             rpc.assert_not_called()
