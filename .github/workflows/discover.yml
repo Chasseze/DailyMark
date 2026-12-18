@@ -1,0 +1,40 @@
+name: Discover Thoughts
+on:
+  push:
+    branches: [feature/thought-discovery]
+    paths: [scripts/discover.py, .github/workflows/discover.yml]
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Queue approved reflections for the next daily release
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  models: read
+concurrency:
+  group: daily-thought-discovery
+  cancel-in-progress: false
+jobs:
+  discover:
+    if: github.event_name == 'push' || (github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.THOUGHT_DISCOVERY_ENABLED == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Preview drafts without database access
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.publish)
+        run: python3 scripts/discover.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Discover and queue reviewed drafts
+        if: github.event_name == 'schedule' || inputs.publish
+        run: python3 scripts/discover.py --publish
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
