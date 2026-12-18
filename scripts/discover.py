@@ -45,6 +45,8 @@ def request(url, body=None, headers=None):
         req.data = json.dumps(body).encode()
     with urllib.request.build_opener(NoRedirect).open(req, timeout=25) as response:
         data = response.read(4_000_001)
+        if url == MODEL_URL:
+            print("::notice::Model response", response.status, response.headers.get_content_type(), len(data), "bytes")
     if len(data) > 4_000_000:
         raise ValueError("oversized response")
     return data if body is None else json.loads(data)
@@ -137,7 +139,14 @@ def model(instructions, payload):
     choice = result["choices"][0]
     if choice["finish_reason"] != "stop":
         raise ValueError("incomplete model response")
-    return json.loads(choice["message"]["content"])
+    content = choice["message"]["content"].strip()
+    if content.startswith("```json") and content.endswith("```"):
+        content = content[7:-3].strip()
+    try:
+        return json.loads(content)
+    except json.JSONDecodeError as exc:
+        print("::error::Invalid draft JSON at", exc.pos, "of", len(content), exc.msg)
+        raise
 
 
 def valid_text(value, low, high):
@@ -148,6 +157,7 @@ def valid_text(value, low, high):
 
 def compose(rows, history, limit):
     sources = [dict(id=i, headline=r["source_title"], text=r["excerpt"][:1300]) for i, r in enumerate(rows)]
+    print("::notice::Drafting from", len(sources), "articles")
     answer = model("""You edit DailyMark, a thoughtful journal for a global audience.
 Pick at most five distinct useful ideas grounded in the supplied excerpts. Skip thin,
 promotional, sensational, unsafe or speculative material, medical/financial advice,
@@ -184,6 +194,7 @@ Aim for 80-130 words total per draft. Return an empty list when none qualify."""
                          tags=list(dict.fromkeys(tags)), collection=draft["collection"])
     if not drafts:
         return []
+    print("::notice::Reviewing", len(drafts), "drafts")
     audit = model("""Independently review each draft against its matching source excerpt.
 Exclude repeated ideas (including semantic paraphrases of previous ideas or another
 draft), copied passages, unsupported facts, advice that could cause harm, fabricated
@@ -276,5 +287,7 @@ if __name__ == "__main__":
         print(f"::error::{service} HTTP {exc.code} ({code})")
         sys.exit(1)
     except Exception as exc:
-        print("::error::Discovery failed", type(exc).__name__)
+        import traceback
+        print("::error::Discovery failed", type(exc).__name__,
+              [f.lineno for f in traceback.extract_tb(exc.__traceback__) if f.filename == __file__])
         raise
