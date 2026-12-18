@@ -20,7 +20,12 @@ jobs:
   discover:
     if: github.event_name == 'push' || (github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.THOUGHT_DISCOVERY_ENABLED == 'true'))
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    # A publish run took 12 minutes on Dec 18 and the next one was cancelled
+    # at 18, right after it queued its stories. Leave room for a slow CPU model.
+    timeout-minutes: 30
+    env:
+      # Print progress as it happens instead of all at once when the job ends.
+      PYTHONUNBUFFERED: "1"
     steps:
       - uses: actions/checkout@v4
         with:
