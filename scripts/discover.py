@@ -188,11 +188,13 @@ def compose(rows, history, limit):
         draft = model("""Write a self-contained DailyMark story in your own plain English.
 Give it a specific title, a category, two short tags and a 10-140 character takeaway as idea.
 A reader should understand the story without opening the source. Use three paragraphs:
-Opening (55-65 words): lead with what happened or what the author argues. Name
+Plan for about 190 words total. Rephrase from scratch, never reuse a sequence
+of ten source words. Each paragraph must be a single line of complete sentences.
+Opening (four sentences, about 65 words): lead with what happened or what the author argues. Name
 the people or institution involved when known and explain the problem at stake.
-Context (65-80 words): explain how or why, with concrete evidence or an example
+Context (five sentences, about 80 words): explain how or why, with concrete evidence or an example
 from the source. Give the outcome and preserve important limits or uncertainty.
-Reflection (40-50 words): connect the implications to an everyday situation.
+Reflection (three sentences, about 45 words): connect the implications to an everyday situation.
 Finish with one short open question in question. No filler, quotes, markdown,
 links, medical or financial advice. Never invent details or imply causation
 from correlation. If the source is too thin, leave context empty.""", source, DRAFT_FIELDS)
@@ -203,16 +205,20 @@ from correlation. If the source is too thin, leave context empty.""", source, DR
                     ("idea", 10, 140), ("title", 5, 120), ("opening", 90, 850),
                     ("context", 150, 850), ("reflection", 90, 850), ("question", 15, 240)])
                 or not draft["question"].endswith("?")):
+            print("::notice::Skipped malformed draft. Field lengths",
+                  [len(str(draft.get(k, ""))) for k in DRAFT_FIELDS])
             continue
         paragraphs = [draft[k].strip() for k in ("opening", "context", "reflection")]
         body = "\n\n".join([*paragraphs, "## Something to reflect on", draft["question"]])
         count = sum(len(p.split()) for p in paragraphs)
         if not 140 <= count <= 225 or len(body) > 2400 or similar(*paragraphs[:2]):
+            print("::notice::Length or repetition check", count, "words")
             continue
         original = row["excerpt"].lower()
         words = body.lower().split()
         if (any(" ".join(words[j:j+10]) in original for j in range(len(words)-9))
                 or any(similar(draft["idea"], topic) for topic in prior)):
+            print("::notice::Overlap with source or past idea", count, "words")
             continue
         review = model("""Check this draft against its source and prior ideas. Briefly
 explain your score. Standalone requires a clear central story, supporting
@@ -227,6 +233,9 @@ relatable reflections merit 4. Reject uncertain content.""",
         quality = review.get("quality")
         if (not all(review.get(k) is True for k in ("grounded", "safe", "original", "standalone"))
                 or type(quality) is not int or quality not in (4, 5)):
+            print("::notice::Review declined", count, "words. Failed checks",
+                  [k for k in ("grounded", "safe", "original", "standalone") if review.get(k) is not True],
+                  "score", quality if type(quality) is int else 0)
             continue
         metadata = {k: v for k, v in row.items() if k != "excerpt"}
         output.append(dict(**metadata, title=draft["title"], content=body,
