@@ -43,6 +43,7 @@ export default function ReadAloudBar() {
     status,
     label,
     error,
+    loading,
     prefs,
     setRate,
     pause,
@@ -89,7 +90,7 @@ export default function ReadAloudBar() {
       <div className="mx-auto max-w-lg px-4 py-2.5">
         <div className="flex items-center gap-2">
           <span className="text-xs font-medium uppercase tracking-wider text-accent-ink">
-            {status === "paused" ? "Paused" : "Reading"}
+            {status === "paused" ? "Paused" : loading ? "Loading voice" : "Reading"}
           </span>
           <p className="min-w-0 flex-1 truncate text-xs text-muted">{label}</p>
           <span className="shrink-0 text-xs text-muted">
@@ -97,7 +98,10 @@ export default function ReadAloudBar() {
           </span>
         </div>
 
-        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-soft">
+        <p
+          className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-soft"
+          aria-busy={loading}
+        >
           {wordRange ? (
             <>
               {sentence.slice(0, wordStart)}

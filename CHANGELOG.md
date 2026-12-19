@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Read aloud
+
+- **Natural Qwen voices for read aloud** — Settings → Read aloud can switch from the device voice to a natural voice from Qwen (qwen3-tts-flash). Notes are stripped of Markdown, packed into pieces under Qwen's 600-character limit, and spoken by the new `read-aloud` Edge Function, which keeps the API key server-side. Each piece is saved in the private `note-audio` bucket under a hash of the model, voice, language and text, so replaying an unchanged note costs nothing and editing a note only regenerates the pieces that changed. A per-user daily allowance (300,000 characters by default) caps spending. The device voice stays the default until you pick Natural voice. Setup is in `docs/read-aloud.md`
+
 ### Notes
 
 - **The Move to menu is not painted over by the notes behind it** — the selection bar's new entrance animation runs with fill-mode `both`, so the bar keeps the final keyframe's transform forever, and a non-none transform makes an element a stacking context. That trapped the dropdown's `z-index: 50` inside a `position: static` bar, letting the note cards after it in the DOM paint straight over the open menu — which reads as the menu having gone transparent. The bar now owns an explicit layer (`position: relative; z-index: 20`) instead of depending on there being no transform anywhere up the tree. The menu panel itself was never transparent; in the light theme it was 3% translucent and is now fully opaque

@@ -12,8 +12,18 @@ import {
 } from "../lib/speech";
 import { markdownToPlainText } from "../lib/markdown";
 import {
+  DEFAULT_QWEN_LANGUAGE,
+  DEFAULT_QWEN_VOICE,
+  chunkForQwen,
+  isQwenLanguage,
+  isQwenVoice,
+} from "../lib/qwen-voices";
+import { CloudSpeechError, SILENT_WAV, fetchSpeechUrl } from "../lib/cloud-speech";
+import { isSupabaseConfigured } from "../lib/supabase";
+import {
   SpeechControlsContext,
   SpeechProgressContext,
+  type SpeechEngine,
   type SpeechPrefs,
   type SpeechRequest,
   type SpeechStatus,
@@ -34,20 +44,45 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 export function SpeechProvider({ children }: { children: ReactNode }) {
-  const supported = useMemo(() => isSpeechSupported(), []);
+  const deviceSupported = useMemo(() => isSpeechSupported(), []);
+  const cloudAvailable = useMemo(
+    () => isSupabaseConfigured() && typeof Audio !== "undefined",
+    []
+  );
   const { prefs: accountPrefs, patchPrefs } = usePrefs();
 
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   // The account row is the only source of truth; patchPrefs updates it
   // optimistically, so there is no local copy to drift out of sync with it.
+  const engineSetting = accountPrefs.speech?.engine;
+  const qwenVoiceSetting = accountPrefs.speech?.qwenVoice;
+  const qwenLanguageSetting = accountPrefs.speech?.qwenLanguage;
+  const voiceURISetting = accountPrefs.speech?.voiceURI;
+  const rateSetting = accountPrefs.speech?.rate;
+  const pitchSetting = accountPrefs.speech?.pitch;
   const prefs = useMemo<SpeechPrefs>(
     () => ({
-      voiceURI: accountPrefs.speech?.voiceURI ?? null,
-      rate: clamp(Number(accountPrefs.speech?.rate) || 1, RATE_MIN, RATE_MAX),
-      pitch: clamp(Number(accountPrefs.speech?.pitch) || 1, PITCH_MIN, PITCH_MAX),
+      engine: engineSetting === "qwen" && cloudAvailable ? "qwen" : "device",
+      qwenVoice: isQwenVoice(qwenVoiceSetting) ? qwenVoiceSetting : DEFAULT_QWEN_VOICE,
+      qwenLanguage: isQwenLanguage(qwenLanguageSetting)
+        ? qwenLanguageSetting
+        : DEFAULT_QWEN_LANGUAGE,
+      voiceURI: voiceURISetting ?? null,
+      rate: clamp(Number(rateSetting) || 1, RATE_MIN, RATE_MAX),
+      pitch: clamp(Number(pitchSetting) || 1, PITCH_MIN, PITCH_MAX),
     }),
-    [accountPrefs.speech?.voiceURI, accountPrefs.speech?.rate, accountPrefs.speech?.pitch]
+    [
+      cloudAvailable,
+      engineSetting,
+      qwenVoiceSetting,
+      qwenLanguageSetting,
+      voiceURISetting,
+      rateSetting,
+      pitchSetting,
+    ]
   );
+  // Device speech needs the browser engine; Qwen only needs the backend.
+  const supported = prefs.engine === "qwen" || deviceSupported;
   const [status, setStatus] = useState<SpeechStatus>("idle");
   const [activeId, setActiveId] = useState<string | null>(null);
   const [label, setLabel] = useState<string | null>(null);
@@ -55,6 +90,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
   const [chunkIndex, setChunkIndex] = useState(0);
   const [wordRange, setWordRange] = useState<[number, number] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
   // A run id invalidates callbacks from utterances we've already walked away
   // from — cancel() fires their handlers a tick later.
@@ -70,6 +106,13 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
   const prefsRef = useRef(prefs);
   const voicesRef = useRef(voices);
   const statusRef = useRef(status);
+  // Which engine the loaded run belongs to, so pause/skip/stop reach the right one.
+  const engineRef = useRef<SpeechEngine>("device");
+  // One audio element for the whole session: iOS only lets an element play
+  // after it has been started inside a tap, so it must be reused.
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  // The run and piece whose audio is currently loaded in the element.
+  const loadedRef = useRef<{ run: number; index: number } | null>(null);
 
   useEffect(() => {
     prefsRef.current = prefs;
@@ -82,7 +125,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
   }, [status]);
 
   useEffect(() => {
-    if (!supported) return;
+    if (!deviceSupported) return;
     const synth = window.speechSynthesis;
     const load = () => {
       const list = synth.getVoices();
@@ -96,7 +139,18 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
       synth.removeEventListener("voiceschanged", load);
       retries.forEach((id) => clearTimeout(id));
     };
-  }, [supported]);
+  }, [deviceSupported]);
+
+  const getAudio = useCallback(() => {
+    if (!audioRef.current) {
+      const audio = new Audio();
+      audio.preload = "auto";
+      // Speed changes shouldn't turn the voice into a chipmunk.
+      (audio as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = true;
+      audioRef.current = audio;
+    }
+    return audioRef.current;
+  }, []);
 
   const clearTimers = useCallback(() => {
     if (startTimerRef.current !== null) clearTimeout(startTimerRef.current);
@@ -112,6 +166,9 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
     chunksRef.current = [];
     indexRef.current = 0;
     startedRef.current = false;
+    loadedRef.current = null;
+    audioRef.current?.pause();
+    setLoading(false);
     setStatus("idle");
     setActiveId(null);
     setLabel(null);
@@ -121,9 +178,88 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
   }, [clearTimers]);
 
   const stop = useCallback(() => {
-    if (supported) cancelSpeech(window.speechSynthesis);
+    if (deviceSupported) cancelSpeech(window.speechSynthesis);
     resetPlayer();
-  }, [supported, resetPlayer]);
+  }, [deviceSupported, resetPlayer]);
+
+  /**
+   * Plays the Qwen pieces from `from` onwards, one audio file each, fetching
+   * the next piece while the current one plays.
+   */
+  const startCloudRun = useCallback(
+    (from: number) => {
+      const list = chunksRef.current;
+      if (!list.length) return;
+
+      const audio = getAudio();
+      const startAt = clamp(from, 0, list.length - 1);
+      const run = ++runRef.current;
+
+      clearTimers();
+      // Leave the unlocking silence playing; stop anything else while loading.
+      if (audio.src !== SILENT_WAV) audio.pause();
+      loadedRef.current = null;
+      indexRef.current = startAt;
+      setChunkIndex(startAt);
+      setWordRange(null);
+      setStatus("speaking");
+
+      const requestFor = (index: number) => ({
+        text: list[index],
+        voice: prefsRef.current.qwenVoice,
+        language: prefsRef.current.qwenLanguage,
+      });
+
+      const playAt = async (index: number) => {
+        setLoading(true);
+        try {
+          const url = await fetchSpeechUrl(requestFor(index));
+          if (run !== runRef.current) return;
+          if (index + 1 < list.length) {
+            // Warm the next piece so there's no gap between them.
+            void fetchSpeechUrl(requestFor(index + 1)).catch(() => {});
+          }
+
+          indexRef.current = index;
+          setChunkIndex(index);
+          audio.onended = () => {
+            if (run !== runRef.current) return;
+            if (index + 1 >= list.length) resetPlayer();
+            else void playAt(index + 1);
+          };
+          audio.onerror = () => {
+            if (run !== runRef.current) return;
+            setError("Couldn't play the voice audio. Try again in a moment.");
+            resetPlayer();
+          };
+          audio.src = url;
+          audio.playbackRate = prefsRef.current.rate;
+          loadedRef.current = { run, index };
+
+          // Paused while the audio was on its way: keep it loaded for resume.
+          if (statusRef.current === "paused") {
+            setLoading(false);
+            return;
+          }
+          await audio.play();
+          if (run === runRef.current) setLoading(false);
+        } catch (err) {
+          if (run !== runRef.current) return;
+          if (err instanceof DOMException && err.name === "NotAllowedError") {
+            setError("Your browser blocked playback. Press play again to allow it.");
+          } else if (err instanceof CloudSpeechError) {
+            setError(err.message);
+          } else {
+            setError("Couldn't load the voice. Check your connection and try again.");
+          }
+          resetPlayer();
+        }
+      };
+
+      void playAt(startAt);
+    },
+    [clearTimers, getAudio, resetPlayer]
+  );
 
   /** Queues every remaining chunk from `from` and reports progress as it goes. */
   const startRun = useCallback(
@@ -235,31 +371,53 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
 
   const speak = useCallback(
     (request: SpeechRequest) => {
-      if (!supported) {
+      const engine = prefsRef.current.engine;
+      if (engine === "device" && !deviceSupported) {
         setError("This browser can't read text aloud.");
         return;
       }
 
       const source =
         request.markdown === false ? request.text : markdownToPlainText(request.text);
-      const next = chunkForSpeech(source);
+      const next = engine === "qwen" ? chunkForQwen(source) : chunkForSpeech(source);
       if (!next.length) {
         setError("There's nothing to read here yet.");
         return;
       }
 
       setError(null);
+      // Whatever was playing on the other engine stops first.
+      if (deviceSupported) cancelSpeech(window.speechSynthesis);
+      audioRef.current?.pause();
+      engineRef.current = engine;
       chunksRef.current = next;
       setChunks(next);
       setActiveId(request.id);
       setLabel(request.label);
-      startRun(0);
+
+      if (engine === "qwen") {
+        // Start the element inside the tap so iOS lets it play once the audio
+        // arrives a moment later.
+        const audio = getAudio();
+        audio.onended = null;
+        audio.onerror = null;
+        audio.src = SILENT_WAV;
+        void audio.play().catch(() => {});
+        startCloudRun(0);
+      } else {
+        startRun(0);
+      }
     },
-    [supported, startRun]
+    [deviceSupported, getAudio, startRun, startCloudRun]
   );
 
   const pause = useCallback(() => {
-    if (!supported) return;
+    if (engineRef.current === "qwen") {
+      audioRef.current?.pause();
+      setStatus("paused");
+      return;
+    }
+    if (!deviceSupported) return;
     const synth = window.speechSynthesis;
     synth.pause();
     setStatus("paused");
@@ -271,10 +429,21 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
       if (statusRef.current !== "paused" || synth.paused) return;
       cancelSpeech(synth);
     }, PAUSE_ACK_MS);
-  }, [supported]);
+  }, [deviceSupported]);
 
   const resume = useCallback(() => {
-    if (!supported) return;
+    if (engineRef.current === "qwen") {
+      const audio = audioRef.current;
+      const loaded = loadedRef.current;
+      if (audio && loaded && loaded.run === runRef.current && loaded.index === indexRef.current) {
+        setStatus("speaking");
+        audio.play().catch(() => startCloudRun(indexRef.current));
+      } else {
+        startCloudRun(indexRef.current);
+      }
+      return;
+    }
+    if (!deviceSupported) return;
     const synth = window.speechSynthesis;
     // Only an engine that took the pause has something to resume. Where pause()
     // was faked by stopping the queue, the sentence has to be spoken again.
@@ -284,7 +453,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
     } else {
       startRun(indexRef.current);
     }
-  }, [supported, startRun]);
+  }, [deviceSupported, startRun, startCloudRun]);
 
   const toggle = useCallback(
     (request: SpeechRequest) => {
@@ -312,28 +481,69 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
         stop();
         return;
       }
-      startRun(Math.max(0, next));
+      if (engineRef.current === "qwen") startCloudRun(Math.max(0, next));
+      else startRun(Math.max(0, next));
     },
-    [startRun, stop]
+    [startRun, startCloudRun, stop]
   );
 
   const savePrefs = useCallback(
     (next: SpeechPrefs) => {
+      const before = prefsRef.current;
       // Written through so an immediate re-speak below uses the new voice,
       // rather than waiting for the account patch to come back as a render.
       prefsRef.current = next;
       void patchPrefs({
         speech: {
+          engine: next.engine,
+          qwenVoice: next.qwenVoice,
+          qwenLanguage: next.qwenLanguage,
           voiceURI: next.voiceURI,
           rate: next.rate,
           pitch: next.pitch,
         },
       });
+
+      if (statusRef.current === "idle") return;
+      // A different engine means a different player: stop rather than mix them.
+      if (next.engine !== engineRef.current) {
+        stop();
+        return;
+      }
+      if (engineRef.current === "qwen") {
+        // Speed applies to the playing file; a new voice re-reads this piece.
+        if (audioRef.current) audioRef.current.playbackRate = next.rate;
+        if (
+          statusRef.current === "speaking" &&
+          (next.qwenVoice !== before.qwenVoice || next.qwenLanguage !== before.qwenLanguage)
+        ) {
+          startCloudRun(indexRef.current);
+        }
+        return;
+      }
       // Voice and rate only reach the engine when an utterance is created, so
       // re-speak the current sentence to make the change audible right away.
       if (statusRef.current === "speaking") startRun(indexRef.current);
     },
-    [startRun, patchPrefs]
+    [startRun, startCloudRun, stop, patchPrefs]
+  );
+
+  const setEngine = useCallback(
+    (engine: SpeechEngine) =>
+      savePrefs({ ...prefsRef.current, engine: engine === "qwen" && cloudAvailable ? "qwen" : "device" }),
+    [savePrefs, cloudAvailable]
+  );
+  const setQwenVoice = useCallback(
+    (qwenVoice: string) => {
+      if (isQwenVoice(qwenVoice)) savePrefs({ ...prefsRef.current, qwenVoice });
+    },
+    [savePrefs]
+  );
+  const setQwenLanguage = useCallback(
+    (qwenLanguage: string) => {
+      if (isQwenLanguage(qwenLanguage)) savePrefs({ ...prefsRef.current, qwenLanguage });
+    },
+    [savePrefs]
   );
 
   const setVoiceURI = useCallback(
@@ -352,7 +562,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
   const dismissError = useCallback(() => setError(null), []);
 
   useEffect(() => {
-    if (!supported) return;
+    if (!deviceSupported) return;
     // Speech outlives the page unless it is cancelled explicitly.
     const cancel = () => cancelSpeech(window.speechSynthesis);
     window.addEventListener("beforeunload", cancel);
@@ -360,13 +570,20 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("beforeunload", cancel);
       cancel();
     };
-  }, [supported]);
+  }, [deviceSupported]);
+
+  useEffect(() => () => audioRef.current?.pause(), []);
 
   const controls = useMemo(
     () => ({
       supported,
+      deviceSupported,
+      cloudAvailable,
       voices,
       prefs,
+      setEngine,
+      setQwenVoice,
+      setQwenLanguage,
       setVoiceURI,
       setRate,
       setPitch,
@@ -374,6 +591,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
       activeId,
       label,
       error,
+      loading,
       speak,
       toggle,
       pause,
@@ -384,8 +602,13 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
     }),
     [
       supported,
+      deviceSupported,
+      cloudAvailable,
       voices,
       prefs,
+      setEngine,
+      setQwenVoice,
+      setQwenLanguage,
       setVoiceURI,
       setRate,
       setPitch,
@@ -393,6 +616,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
       activeId,
       label,
       error,
+      loading,
       speak,
       toggle,
       pause,
