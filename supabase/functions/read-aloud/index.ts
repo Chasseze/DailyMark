@@ -7,7 +7,7 @@
 // Secrets (Supabase → Edge Functions → Secrets):
 //   DASHSCOPE_API_KEY      required. A Model Studio key from the Singapore
 //                          (international) region.
-//   DASHSCOPE_BASE_URL     optional, default https://dashscope-intl.aliyuncs.com
+//   DASHSCOPE_BASE_URL     optional, overrides DEFAULT_BASE_URL below.
 //   READ_ALOUD_DAILY_CHARS optional, default 300000 characters per user per day
 //                          (about $3 at $0.10 per 10,000 characters).
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -17,6 +17,10 @@ const MAX_TEXT = 600; // Qwen's per-request limit for qwen3-tts-flash.
 const MAX_AUDIO_BYTES = 20 * 1024 * 1024;
 const BUCKET = "note-audio";
 const SIGNED_URL_SECONDS = 60 * 60;
+// The Model Studio workspace in Singapore that the key belongs to. A
+// workspace's own host serves its key; the shared dashscope-intl host refused
+// it with AccessDenied.Unpurchased. Not a secret.
+const DEFAULT_BASE_URL = "https://ws-mc2o4scc5wad1dde.ap-southeast-1.maas.aliyuncs.com";
 
 // Keep in step with src/lib/qwen-voices.ts.
 const VOICES = new Set([
@@ -119,8 +123,8 @@ Deno.serve(async (request) => {
       error: "Today's read-aloud allowance is used up. It resets at midnight UTC.",
     }, 429);
 
-  const base = (Deno.env.get("DASHSCOPE_BASE_URL") ??
-    "https://dashscope-intl.aliyuncs.com").replace(/\/+$/, "");
+  const base = (Deno.env.get("DASHSCOPE_BASE_URL") || DEFAULT_BASE_URL)
+    .replace(/\/+$/, "");
   let audio: Uint8Array;
   try {
     const qwen = await fetch(
@@ -140,6 +144,13 @@ Deno.serve(async (request) => {
     const result = await qwen.json().catch(() => null);
     if (!qwen.ok || !result?.output?.audio) {
       const code = String(result?.code ?? qwen.status).slice(0, 60);
+      // Qwen's own reason, for the function logs. Never the key or the text.
+      console.error("qwen_error", JSON.stringify({
+        status: qwen.status,
+        code: result?.code ?? null,
+        message: String(result?.message ?? "").slice(0, 300),
+        request_id: result?.request_id ?? null,
+      }));
       return reply({
         code: "qwen_error",
         error: qwen.status === 401 || code === "InvalidApiKey"
@@ -160,7 +171,8 @@ Deno.serve(async (request) => {
     } else {
       throw new Error("no audio in response");
     }
-  } catch {
+  } catch (err) {
+    console.error("qwen_unreachable", String(err).slice(0, 300));
     return reply({
       code: "qwen_error",
       error: "Couldn't reach Qwen. Try again in a moment.",
