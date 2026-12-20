@@ -31,7 +31,11 @@ about $3 at $0.10 per 10,000 characters) stops a runaway client from spending.
 3. In Supabase → Edge Functions → Secrets, add `DASHSCOPE_API_KEY` with that key.
    Optional secrets:
    - `READ_ALOUD_DAILY_CHARS`: daily characters per user (default 300000).
-   - `DASHSCOPE_BASE_URL`: default `https://dashscope-intl.aliyuncs.com`.
+   - `DASHSCOPE_BASE_URL`: overrides the workspace host set as `DEFAULT_BASE_URL`
+     in the function. Use your own workspace's host,
+     `https://<workspace id>.ap-southeast-1.maas.aliyuncs.com`, shown in Model
+     Studio. The shared `dashscope-intl.aliyuncs.com` host refused a
+     workspace key with `AccessDenied.Unpurchased`.
 4. Apply the migration `20261219000100_read_aloud_audio.sql` (creates the
    bucket, its policies, the usage table and `read_aloud_reserve`).
 5. Deploy the function: `supabase functions deploy read-aloud`.
