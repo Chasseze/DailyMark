@@ -56,6 +56,10 @@ Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response(null, { headers });
   const reply = (body: unknown, status = 200) =>
     Response.json(body, { status, headers });
+  // A plain GET says whether the Qwen key is set, and nothing else, so a
+  // deploy can be checked without signing in or spending anything.
+  if (request.method === "GET")
+    return reply({ ok: true, configured: Boolean(Deno.env.get("DASHSCOPE_API_KEY")) });
   if (request.method !== "POST")
     return reply({ error: "Method not allowed" }, 405);
 
