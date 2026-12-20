@@ -419,3 +419,6 @@ verify_jwt = false
 
 [functions.send-reminders]
 verify_jwt = false
+
+[functions.read-aloud]
+verify_jwt = false

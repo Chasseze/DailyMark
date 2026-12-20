@@ -11,6 +11,7 @@ import { useMood } from "../context/mood-context";
 import { useNotes } from "../context/notes-context";
 import { useAuth } from "../context/auth-context";
 import { useSpeechControls } from "../context/speech-context";
+import { QWEN_LANGUAGES, QWEN_VOICES } from "../lib/qwen-voices";
 import { useStreak } from "../hooks/useStreak";
 import { buildWeeklyReviewMarkdown } from "../lib/weekly-review";
 import {
@@ -329,7 +330,107 @@ export default function Settings() {
 
       <div className="glass mb-4 rounded-2xl p-4">
         <h2 className="mb-1 text-sm font-semibold text-ink-soft">Read aloud</h2>
-        {!speech.supported ? (
+        {speech.cloudAvailable && (
+          <div className="mb-3 mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Read aloud voice type">
+            {(
+              [
+                { id: "qwen", label: "Natural voice", blurb: "Qwen, saved for free replays" },
+                { id: "device", label: "Device voice", blurb: "Free, stays on this device" },
+              ] as const
+            ).map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                role="radio"
+                aria-checked={speech.prefs.engine === option.id}
+                onClick={() => speech.setEngine(option.id)}
+                className={
+                  "rounded-xl border px-3 py-2 text-left transition-colors " +
+                  (speech.prefs.engine === option.id
+                    ? "border-accent/50 bg-accent-soft"
+                    : "border-line bg-surface hover:bg-surface-2")
+                }
+              >
+                <span className="block text-sm font-medium text-ink">{option.label}</span>
+                <span className="block text-xs text-muted">{option.blurb}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {speech.prefs.engine === "qwen" ? (
+          <>
+            <p className="mb-3 text-xs text-muted">
+              Notes are sent to Qwen to be spoken, and the audio is kept in your
+              account so playing an unchanged note again costs nothing.
+            </p>
+            <div className="flex gap-2">
+              <div className="min-w-0 flex-1">
+                <label className="block text-xs text-muted" htmlFor="qwen-voice">
+                  Voice
+                </label>
+                <select
+                  id="qwen-voice"
+                  value={speech.prefs.qwenVoice}
+                  onChange={(e) => speech.setQwenVoice(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm text-ink-soft focus:border-accent/50 focus:outline-none"
+                >
+                  {QWEN_VOICES.map((voice) => (
+                    <option key={voice.id} value={voice.id}>
+                      {voice.label}: {voice.blurb}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="w-32 shrink-0">
+                <label className="block text-xs text-muted" htmlFor="qwen-language">
+                  Language
+                </label>
+                <select
+                  id="qwen-language"
+                  value={speech.prefs.qwenLanguage}
+                  onChange={(e) => speech.setQwenLanguage(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm text-ink-soft focus:border-accent/50 focus:outline-none"
+                >
+                  {QWEN_LANGUAGES.map((tag) => (
+                    <option key={tag} value={tag}>
+                      {tag === "Auto" ? "Detect" : tag}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="mt-3 flex items-center justify-between text-xs text-muted">
+              <label htmlFor="qwen-rate">Speed</label>
+              <span className="text-accent-ink">{speech.prefs.rate.toFixed(2)}×</span>
+            </div>
+            <input
+              id="qwen-rate"
+              type="range"
+              min={RATE_MIN}
+              max={RATE_MAX}
+              step={RATE_STEP}
+              value={speech.prefs.rate}
+              onChange={(e) => speech.setRate(Number(e.target.value))}
+              className="speech-slider mt-1 w-full"
+            />
+
+            <button
+              type="button"
+              onClick={() =>
+                speech.speak({
+                  id: "settings-sample",
+                  label: "Voice preview",
+                  text: SAMPLE,
+                  markdown: false,
+                })
+              }
+              className="mt-4 w-full rounded-xl bg-surface px-4 py-2.5 text-sm font-medium text-ink-soft transition-colors hover:bg-accent-soft hover:text-accent"
+            >
+              Hear a sample
+            </button>
+          </>
+        ) : !speech.deviceSupported ? (
           <p className="text-xs leading-relaxed text-muted">
             This browser has no speech synthesis, so the listen buttons are
             hidden. Chrome, Edge and Safari can read notes aloud.
