@@ -140,6 +140,13 @@ Deno.serve(async (request) => {
     const result = await qwen.json().catch(() => null);
     if (!qwen.ok || !result?.output?.audio) {
       const code = String(result?.code ?? qwen.status).slice(0, 60);
+      // Qwen's own reason, for the function logs. Never the key or the text.
+      console.error("qwen_error", JSON.stringify({
+        status: qwen.status,
+        code: result?.code ?? null,
+        message: String(result?.message ?? "").slice(0, 300),
+        request_id: result?.request_id ?? null,
+      }));
       return reply({
         code: "qwen_error",
         error: qwen.status === 401 || code === "InvalidApiKey"
@@ -160,7 +167,8 @@ Deno.serve(async (request) => {
     } else {
       throw new Error("no audio in response");
     }
-  } catch {
+  } catch (err) {
+    console.error("qwen_unreachable", String(err).slice(0, 300));
     return reply({
       code: "qwen_error",
       error: "Couldn't reach Qwen. Try again in a moment.",
