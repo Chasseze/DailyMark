@@ -18,7 +18,7 @@ import {
   isQwenLanguage,
   isQwenVoice,
 } from "../lib/qwen-voices";
-import { CloudSpeechError, OPENAI_READ_ALOUD, SILENT_WAV, fetchSpeechUrl } from "../lib/cloud-speech";
+import { CloudSpeechError, OPENAI_READ_ALOUD, SILENT_WAV, fetchSpeechUrl, type CloudSpeechRequest } from "../lib/cloud-speech";
 import { isSupabaseConfigured } from "../lib/supabase";
 import {
   SpeechControlsContext,
@@ -210,7 +210,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
       setStatus("speaking");
 
       const provider = engineRef.current === "openai" ? "openai" : "qwen";
-      const requestFor = (index: number) => ({
+      const requestFor = (index: number): CloudSpeechRequest => ({
         provider,
         text: list[index],
         voice: prefsRef.current.qwenVoice,
