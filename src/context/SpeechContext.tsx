@@ -18,7 +18,7 @@ import {
   isQwenLanguage,
   isQwenVoice,
 } from "../lib/qwen-voices";
-import { CloudSpeechError, SILENT_WAV, fetchSpeechUrl } from "../lib/cloud-speech";
+import { CloudSpeechError, OPENAI_READ_ALOUD, SILENT_WAV, fetchSpeechUrl } from "../lib/cloud-speech";
 import { isSupabaseConfigured } from "../lib/supabase";
 import {
   SpeechControlsContext,
@@ -38,6 +38,11 @@ const START_TIMEOUT_MS = 4000;
 const QUIET_CHECKS_TO_FINISH = 3;
 /** Grace period for the engine to acknowledge a pause before we stop it outright. */
 const PAUSE_ACK_MS = 250;
+
+function availableEngine(engine: SpeechEngine | undefined, cloud: boolean): SpeechEngine {
+  if (cloud && (engine === "qwen" || (engine === "openai" && OPENAI_READ_ALOUD))) return engine;
+  return "device";
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -62,7 +67,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
   const pitchSetting = accountPrefs.speech?.pitch;
   const prefs = useMemo<SpeechPrefs>(
     () => ({
-      engine: engineSetting === "qwen" && cloudAvailable ? "qwen" : "device",
+      engine: availableEngine(engineSetting, cloudAvailable),
       qwenVoice: isQwenVoice(qwenVoiceSetting) ? qwenVoiceSetting : DEFAULT_QWEN_VOICE,
       qwenLanguage: isQwenLanguage(qwenLanguageSetting)
         ? qwenLanguageSetting
@@ -82,7 +87,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
     ]
   );
   // Device speech needs the browser engine; Qwen only needs the backend.
-  const supported = prefs.engine === "qwen" || deviceSupported;
+  const supported = prefs.engine !== "device" || deviceSupported;
   const [status, setStatus] = useState<SpeechStatus>("idle");
   const [activeId, setActiveId] = useState<string | null>(null);
   const [label, setLabel] = useState<string | null>(null);
@@ -183,7 +188,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
   }, [deviceSupported, resetPlayer]);
 
   /**
-   * Plays the Qwen pieces from `from` onwards, one audio file each, fetching
+   * Plays the cloud voice pieces from `from` onwards, one audio file each, fetching
    * the next piece while the current one plays.
    */
   const startCloudRun = useCallback(
@@ -204,7 +209,9 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
       setWordRange(null);
       setStatus("speaking");
 
+      const provider = engineRef.current === "openai" ? "openai" : "qwen";
       const requestFor = (index: number) => ({
+        provider,
         text: list[index],
         voice: prefsRef.current.qwenVoice,
         language: prefsRef.current.qwenLanguage,
@@ -379,7 +386,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
 
       const source =
         request.markdown === false ? request.text : markdownToPlainText(request.text);
-      const next = engine === "qwen" ? chunkForQwen(source) : chunkForSpeech(source);
+      const next = engine !== "device" ? chunkForQwen(source) : chunkForSpeech(source);
       if (!next.length) {
         setError("There's nothing to read here yet.");
         return;
@@ -395,7 +402,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
       setActiveId(request.id);
       setLabel(request.label);
 
-      if (engine === "qwen") {
+      if (engine !== "device") {
         // Start the element inside the tap so iOS lets it play once the audio
         // arrives a moment later.
         const audio = getAudio();
@@ -412,7 +419,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
   );
 
   const pause = useCallback(() => {
-    if (engineRef.current === "qwen") {
+    if (engineRef.current !== "device") {
       audioRef.current?.pause();
       setStatus("paused");
       return;
@@ -432,7 +439,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
   }, [deviceSupported]);
 
   const resume = useCallback(() => {
-    if (engineRef.current === "qwen") {
+    if (engineRef.current !== "device") {
       const audio = audioRef.current;
       const loaded = loadedRef.current;
       if (audio && loaded && loaded.run === runRef.current && loaded.index === indexRef.current) {
@@ -481,7 +488,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
         stop();
         return;
       }
-      if (engineRef.current === "qwen") startCloudRun(Math.max(0, next));
+      if (engineRef.current !== "device") startCloudRun(Math.max(0, next));
       else startRun(Math.max(0, next));
     },
     [startRun, startCloudRun, stop]
@@ -510,7 +517,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
         stop();
         return;
       }
-      if (engineRef.current === "qwen") {
+      if (engineRef.current !== "device") {
         // Speed applies to the playing file; a new voice re-reads this piece.
         if (audioRef.current) audioRef.current.playbackRate = next.rate;
         if (
@@ -530,7 +537,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
 
   const setEngine = useCallback(
     (engine: SpeechEngine) =>
-      savePrefs({ ...prefsRef.current, engine: engine === "qwen" && cloudAvailable ? "qwen" : "device" }),
+      savePrefs({ ...prefsRef.current, engine: availableEngine(engine, cloudAvailable) }),
     [savePrefs, cloudAvailable]
   );
   const setQwenVoice = useCallback(

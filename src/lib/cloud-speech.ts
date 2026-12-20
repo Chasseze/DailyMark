@@ -6,7 +6,10 @@
  */
 import { requireSupabase } from "./supabase";
 
+export const OPENAI_READ_ALOUD = import.meta.env.VITE_ENABLE_OPENAI_READ_ALOUD === "true";
+
 export interface CloudSpeechRequest {
+  provider: "qwen" | "openai";
   text: string;
   voice: string;
   language: string;
@@ -24,7 +27,7 @@ export class CloudSpeechError extends Error {
 const URL_TTL_MS = 50 * 60 * 1000;
 const urls = new Map<string, { url: string; at: number }>();
 
-const keyOf = (r: CloudSpeechRequest) => `${r.voice}\n${r.language}\n${r.text}`;
+const keyOf = (r: CloudSpeechRequest) => `${r.provider}\n${r.voice}\n${r.language}\n${r.text}`;
 
 export async function fetchSpeechUrl(request: CloudSpeechRequest): Promise<string> {
   const key = keyOf(request);
@@ -46,7 +49,7 @@ export async function fetchSpeechUrl(request: CloudSpeechRequest): Promise<strin
       if (body && typeof body.error === "string") message = body.error;
       if (body && typeof body.code === "string") code = body.code;
       else if (context.status === 404) {
-        message = "Qwen voices aren't deployed yet. Switch to your device voice in Settings.";
+        message = "Cloud read-aloud isn't deployed yet. Switch to Device voice in Settings.";
         code = "not_deployed";
       }
     }

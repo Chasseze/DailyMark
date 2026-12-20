@@ -12,6 +12,9 @@
 //                          (about $3 at $0.10 per 10,000 characters).
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+import WebSocket from "npm:ws@8.23.4";
+import { OPENAI_SPEECH_MODEL, OPENAI_SPEECH_VOICE, synthesizeOpenAI } from "./openai-speech.ts";
+
 const MODEL = "qwen3-tts-flash";
 const MAX_TEXT = 600; // Qwen's per-request limit for qwen3-tts-flash.
 const MAX_AUDIO_BYTES = 20 * 1024 * 1024;
@@ -77,20 +80,23 @@ Deno.serve(async (request) => {
   const user = auth.user;
   if (!user) return reply({ error: "Sign in to use read aloud." }, 401);
 
-  let text: string, voice: string, language: string;
+  let text: string, voice: string, language: string, provider: string;
   try {
     const body = await request.json();
+    provider = body.provider === undefined ? "qwen" : body.provider;
     text = typeof body.text === "string" ? body.text.trim() : "";
     voice = typeof body.voice === "string" ? body.voice : "";
     language = typeof body.language === "string" ? body.language : "Auto";
   } catch {
     return reply({ error: "Invalid request" }, 400);
   }
-  if (!text || text.length > MAX_TEXT || !VOICES.has(voice) ||
-    !LANGUAGES.has(language))
+  if (!text || text.length > MAX_TEXT ||
+    (provider !== "openai" && provider !== "qwen") ||
+    (provider === "qwen" && (!VOICES.has(voice) || !LANGUAGES.has(language))))
     return reply({ error: "Invalid request" }, 400);
 
-  const hash = await sha256(`${MODEL}\n${voice}\n${language}\n${text}`);
+  const openAI = provider === "openai";
+  const hash = openAI ? await sha256(`openai-realtime-v1\n${OPENAI_SPEECH_MODEL}\n${OPENAI_SPEECH_VOICE}\n${text}`) : await sha256(`${MODEL}\n${voice}\n${language}\n${text}`);
   const path = `${user.id}/${hash}.wav`;
   const storage = db.storage.from(BUCKET);
 
@@ -99,11 +105,13 @@ Deno.serve(async (request) => {
   if (!cached.error && cached.data?.signedUrl)
     return reply({ url: cached.data.signedUrl, cached: true });
 
-  const apiKey = Deno.env.get("DASHSCOPE_API_KEY");
+  const apiKey = Deno.env.get(openAI ? "OPENAI_READ_ALOUD_API_KEY" : "DASHSCOPE_API_KEY");
   if (!apiKey)
     return reply({
       code: "not_configured",
-      error: "Qwen voices aren't set up yet. Add the DASHSCOPE_API_KEY secret.",
+      error: openAI
+        ? "OpenAI voice is not set up. Choose Device voice in Settings for now."
+        : "Qwen voices aren't set up yet. Add the DASHSCOPE_API_KEY secret.",
     }, 503);
 
   const limit = Number(Deno.env.get("READ_ALOUD_DAILY_CHARS")) || 300_000;
@@ -119,55 +127,71 @@ Deno.serve(async (request) => {
       error: "Today's read-aloud allowance is used up. It resets at midnight UTC.",
     }, 429);
 
-  const base = (Deno.env.get("DASHSCOPE_BASE_URL") ??
-    "https://dashscope-intl.aliyuncs.com").replace(/\/+$/, "");
   let audio: Uint8Array;
-  try {
-    const qwen = await fetch(
-      `${base}/api/v1/services/aigc/multimodal-generation/generation`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: MODEL,
-          input: { text, voice, language_type: language },
-        }),
-      },
-    );
-    const result = await qwen.json().catch(() => null);
-    if (!qwen.ok || !result?.output?.audio) {
-      const code = String(result?.code ?? qwen.status).slice(0, 60);
+  if (openAI) {
+    try {
+      const socket = new WebSocket(`wss://api.openai.com/v1/realtime?model=${OPENAI_SPEECH_MODEL}`, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+        handshakeTimeout: 10_000,
+        maxPayload: 1024 * 1024,
+      });
+      audio = await synthesizeOpenAI(socket, text);
+    } catch {
       return reply({
-        code: "qwen_error",
-        error: qwen.status === 401 || code === "InvalidApiKey"
-          ? "Qwen didn't accept the API key. Check DASHSCOPE_API_KEY."
-          : `Qwen couldn't read this part (${code}). Try again in a moment.`,
+        code: "openai_error",
+        error: "OpenAI could not generate audio. Check the API project's model access and billing, or use Device voice.",
       }, 502);
     }
-    const { url, data } = result.output.audio as {
-      url?: string;
-      data?: string;
-    };
-    if (data) {
-      audio = decodeBase64(data);
-    } else if (url && url.startsWith("https://")) {
-      const file = await fetch(url);
-      if (!file.ok) throw new Error("audio download failed");
-      audio = new Uint8Array(await file.arrayBuffer());
-    } else {
-      throw new Error("no audio in response");
+  } else {
+    const base = (Deno.env.get("DASHSCOPE_BASE_URL") ??
+      "https://dashscope-intl.aliyuncs.com").replace(/\/+$/, "");
+    try {
+      const qwen = await fetch(
+        `${base}/api/v1/services/aigc/multimodal-generation/generation`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: MODEL,
+            input: { text, voice, language_type: language },
+          }),
+        },
+      );
+      const result = await qwen.json().catch(() => null);
+      if (!qwen.ok || !result?.output?.audio) {
+        const code = String(result?.code ?? qwen.status).slice(0, 60);
+        return reply({
+          code: "qwen_error",
+          error: qwen.status === 401 || code === "InvalidApiKey"
+            ? "Qwen didn't accept the API key. Check DASHSCOPE_API_KEY."
+            : `Qwen couldn't read this part (${code}). Try again in a moment.`,
+        }, 502);
+      }
+      const { url, data } = result.output.audio as {
+        url?: string;
+        data?: string;
+      };
+      if (data) {
+        audio = decodeBase64(data);
+      } else if (url && url.startsWith("https://")) {
+        const file = await fetch(url);
+        if (!file.ok) throw new Error("audio download failed");
+        audio = new Uint8Array(await file.arrayBuffer());
+      } else {
+        throw new Error("no audio in response");
+      }
+    } catch {
+      return reply({
+        code: "qwen_error",
+        error: "Couldn't reach Qwen. Try again in a moment.",
+      }, 502);
     }
-  } catch {
-    return reply({
-      code: "qwen_error",
-      error: "Couldn't reach Qwen. Try again in a moment.",
-    }, 502);
   }
   if (!audio.byteLength || audio.byteLength > MAX_AUDIO_BYTES)
-    return reply({ code: "qwen_error", error: "Qwen returned no audio." }, 502);
+    return reply({ code: "empty_audio", error: "The voice service returned no audio." }, 502);
 
   const saved = await storage.upload(path, audio, {
     contentType: "audio/wav",

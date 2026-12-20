@@ -44,3 +44,27 @@ about $3 at $0.10 per 10,000 characters) stops a runaway client from spending.
 - "Read aloud isn't ready on the server yet": the migration hasn't been applied.
 - "Qwen voices aren't deployed yet": the function hasn't been deployed.
 - "Today's read-aloud allowance is used up": the daily cap was reached.
+
+## Optional OpenAI voice
+
+DailyMark can also use OpenAI's Realtime speech model (`gpt-realtime-2.1-mini`)
+with the Marin voice. This option is off by default. It uses the same per-user
+cache, signed playback URLs, and daily character cap as Qwen, with independent
+cache entries. The device voice remains available without a cloud account.
+
+1. Use an OpenAI API project with access to the model. API usage is separate
+   from ChatGPT plans. Review [model pricing](https://developers.openai.com/api/docs/models/gpt-realtime-2.1-mini)
+   before enabling the provider.
+2. Store a project key as `OPENAI_READ_ALOUD_API_KEY` in Supabase Edge Function
+   Secrets. Never put it in a Vite variable or in Vercel's public client config.
+3. Deploy the updated `read-aloud` function to a test project first, with the
+   existing read-aloud migration applied. Set client flag
+   `VITE_ENABLE_OPENAI_READ_ALOUD=true` in the test build.
+4. In Settings → Read aloud, select **Natural voice (OpenAI)** and click
+   **Hear a sample**. Then test a fictional multi-paragraph note, pause and
+   resume, and replay it before enabling this on production.
+
+Only the text the user chooses to read is sent to OpenAI. The app shows that
+the voice is AI-generated and does not switch existing users from Device or
+Qwen to OpenAI. Since Realtime is a generative model, listen for wording changes
+during the live smoke test; use Device voice if exact wording is critical.

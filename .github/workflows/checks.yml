@@ -14,6 +14,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+      - run: node --experimental-strip-types --test tests/openai-speech.test.mjs
       - run: python3 -B -m unittest discover -s tests -p "test_discovery.py"
       - run: npm run build
       - run: npm audit --audit-level=moderate

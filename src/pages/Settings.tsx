@@ -11,6 +11,7 @@ import { useMood } from "../context/mood-context";
 import { useNotes } from "../context/notes-context";
 import { useAuth } from "../context/auth-context";
 import { useSpeechControls } from "../context/speech-context";
+import { OPENAI_READ_ALOUD } from "../lib/cloud-speech";
 import { QWEN_LANGUAGES, QWEN_VOICES } from "../lib/qwen-voices";
 import { useStreak } from "../hooks/useStreak";
 import { buildWeeklyReviewMarkdown } from "../lib/weekly-review";
@@ -336,6 +337,7 @@ export default function Settings() {
               [
                 { id: "qwen", label: "Natural voice", blurb: "Qwen, saved for free replays" },
                 { id: "device", label: "Device voice", blurb: "Free, stays on this device" },
+                ...(OPENAI_READ_ALOUD ? [{ id: "openai", label: "Natural voice (OpenAI)", blurb: "AI-generated · usage billed to the app" } as const] : []),
               ] as const
             ).map((option) => (
               <button
@@ -357,13 +359,14 @@ export default function Settings() {
             ))}
           </div>
         )}
-        {speech.prefs.engine === "qwen" ? (
+        {speech.prefs.engine !== "device" ? (
           <>
             <p className="mb-3 text-xs text-muted">
-              Notes are sent to Qwen to be spoken, and the audio is kept in your
-              account so playing an unchanged note again costs nothing.
+              {speech.prefs.engine === "openai"
+                ? "OpenAI generates this AI voice from the text you choose to play. Audio is saved privately for replay."
+                : "Qwen generates this AI voice from the text you choose to play. Audio is saved privately for replay."}
             </p>
-            <div className="flex gap-2">
+            {speech.prefs.engine === "qwen" && <div className="flex gap-2">
               <div className="min-w-0 flex-1">
                 <label className="block text-xs text-muted" htmlFor="qwen-voice">
                   Voice
@@ -398,7 +401,7 @@ export default function Settings() {
                   ))}
                 </select>
               </div>
-            </div>
+            </div>}
 
             <div className="mt-3 flex items-center justify-between text-xs text-muted">
               <label htmlFor="qwen-rate">Speed</label>
