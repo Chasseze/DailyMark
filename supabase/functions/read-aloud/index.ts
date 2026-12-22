@@ -9,14 +9,14 @@
 // the model on the account.
 //
 // Secrets (Supabase → Edge Functions → Secrets):
-//   GOOGLE_TTS_API_KEY     required for Google. An API key from a Google Cloud
-//                          project with the Text-to-Speech API enabled,
-//                          restricted to that API.
+//   GOOGLE_TTS_SERVICE_ACCOUNT_JSON  preferred Google OAuth credential.
+//   GOOGLE_TTS_API_KEY     legacy Google key (used only when OAuth isn't configured).
 //   READ_ALOUD_PROVIDER    optional: "google" (default) or "qwen".
 //   DASHSCOPE_API_KEY      required for Qwen only.
 //   DASHSCOPE_BASE_URL     optional for Qwen, overrides QWEN_BASE_URL below.
 //   READ_ALOUD_DAILY_CHARS optional, default 300000 characters per user per day.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { createGoogleAuth, GoogleAuthError } from "./google-auth.ts";
 
 const MAX_TEXT = 600;
 const MAX_AUDIO_BYTES = 20 * 1024 * 1024;
@@ -88,9 +88,29 @@ function keyFor(provider: Provider): string | undefined {
     : Deno.env.get("GOOGLE_TTS_API_KEY");
 }
 
+function configured(provider: Provider): boolean {
+  return Boolean(keyFor(provider) || (provider === "google" && Deno.env.get("GOOGLE_TTS_SERVICE_ACCOUNT_JSON")));
+}
+
+// Reuse short-lived access tokens within a warm Edge Function instance.
+// If the OAuth secret is changed, discard the old token provider.
+let googleOAuth: { json: string; headers: ReturnType<typeof createGoogleAuth> } | undefined;
+
+async function googleHeaders(): Promise<Record<string, string>> {
+  const json = Deno.env.get("GOOGLE_TTS_SERVICE_ACCOUNT_JSON");
+  if (!json) {
+    const key = keyFor("google");
+    if (!key) throw new GoogleAuthError("The Google voice is not configured.");
+    return { "X-Goog-Api-Key": key };
+  }
+  if (!googleOAuth || googleOAuth.json !== json) {
+    googleOAuth = { json, headers: createGoogleAuth(json) };
+  }
+  return await googleOAuth.headers();
+}
+
 // Google: returns 24 kHz LINEAR16 audio, which comes back as a WAV file.
 async function speakWithGoogle(
-  apiKey: string,
   text: string,
   voice: string,
   language: string,
@@ -100,7 +120,7 @@ async function speakWithGoogle(
     "https://texttospeech.googleapis.com/v1/text:synthesize",
     {
       method: "POST",
-      headers: { "X-Goog-Api-Key": apiKey, "Content-Type": "application/json" },
+      headers: { ...(await googleHeaders()), "Content-Type": "application/json" },
       body: JSON.stringify({
         input: { text },
         voice: { languageCode: locale, name: `${locale}-Chirp3-HD-${voice}` },
@@ -120,7 +140,7 @@ async function speakWithGoogle(
     throw new VoiceError(
       "voice_error",
       response.status === 401 || response.status === 403
-        ? `Google didn't accept the request (${status}). Check the API key and that the Text-to-Speech API is enabled.`
+        ? `Google didn't accept the request (${status}). Check billing, Text-to-Speech API access, and service-account authorization.`
         : `Google couldn't read this part (${status}). Try again in a moment.`,
     );
   }
@@ -184,7 +204,7 @@ Deno.serve(async (request) => {
   // A plain GET says which provider is in use and whether its key is set, and
   // nothing else, so a deploy can be checked without signing in.
   if (request.method === "GET")
-    return reply({ ok: true, provider, configured: Boolean(keyFor(provider)) });
+    return reply({ ok: true, provider, configured: configured(provider) });
   if (request.method !== "POST")
     return reply({ error: "Method not allowed" }, 405);
 
@@ -229,12 +249,12 @@ Deno.serve(async (request) => {
     return reply({ url: cached.data.signedUrl, cached: true });
 
   const apiKey = keyFor(provider);
-  if (!apiKey)
+  if (!configured(provider))
     return reply({
       code: "not_configured",
       error: provider === "qwen"
         ? "Qwen voices aren't set up yet. Add the DASHSCOPE_API_KEY secret."
-        : "Natural voices aren't set up yet. Add the GOOGLE_TTS_API_KEY secret.",
+        : "Natural voices aren't set up yet. Configure the Google service-account secret.",
     }, 503);
 
   const limit = Number(Deno.env.get("READ_ALOUD_DAILY_CHARS")) || 300_000;
@@ -253,9 +273,11 @@ Deno.serve(async (request) => {
   let audio: Uint8Array;
   try {
     audio = provider === "qwen"
-      ? await speakWithQwen(apiKey, text, voice, language)
-      : await speakWithGoogle(apiKey, text, voice, language);
+      ? await speakWithQwen(apiKey!, text, voice, language)
+      : await speakWithGoogle(text, voice, language);
   } catch (err) {
+    if (err instanceof GoogleAuthError)
+      return reply({ code: "google_auth_error", error: err.message }, 502);
     if (err instanceof VoiceError)
       return reply({ code: err.code, error: err.message }, 502);
     console.error("voice_unreachable", String(err).slice(0, 300));
