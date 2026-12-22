@@ -46,7 +46,7 @@ export async function fetchSpeechUrl(request: CloudSpeechRequest): Promise<strin
       if (body && typeof body.error === "string") message = body.error;
       if (body && typeof body.code === "string") code = body.code;
       else if (context.status === 404) {
-        message = "Qwen voices aren't deployed yet. Switch to your device voice in Settings.";
+        message = "Natural voices aren't set up yet.";
         code = "not_deployed";
       }
     }

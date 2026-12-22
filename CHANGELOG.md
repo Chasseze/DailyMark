@@ -4,6 +4,8 @@
 
 ### Read aloud
 
+- **Natural voice now comes from Google (Chirp 3 HD)** — Alibaba refused `qwen3-tts-flash` for the account with `AccessDenied.Unpurchased`, so the `read-aloud` function speaks with Google Cloud Text-to-Speech by default (voice Aoede unless another is picked in Settings). Qwen stays available behind `READ_ALOUD_PROVIDER=qwen`. If the natural voice can't be used (no key yet, or the service refuses), the rest of the note carries on in the device voice instead of stopping. Errors from either service are written to the function logs, never with the key or the note's text. Setup is in `docs/read-aloud.md`
+
 - **Natural Qwen voices for read aloud** — Settings → Read aloud can switch from the device voice to a natural voice from Qwen (qwen3-tts-flash). Notes are stripped of Markdown, packed into pieces under Qwen's 600-character limit, and spoken by the new `read-aloud` Edge Function, which keeps the API key server-side. Each piece is saved in the private `note-audio` bucket under a hash of the model, voice, language and text, so replaying an unchanged note costs nothing and editing a note only regenerates the pieces that changed. A per-user daily allowance (300,000 characters by default) caps spending. The device voice stays the default until you pick Natural voice. Setup is in `docs/read-aloud.md`
 
 ### Notes

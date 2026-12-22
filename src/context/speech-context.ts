@@ -2,13 +2,13 @@ import { createContext, useContext } from "react";
 
 export type SpeechStatus = "idle" | "speaking" | "paused";
 
-export type SpeechEngine = "device" | "qwen";
+export type SpeechEngine = "device" | "natural";
 
 export interface SpeechPrefs {
-  /** Which engine reads aloud: the browser's own voices or Qwen's natural ones. */
+  /** Which engine reads aloud: the browser's own voices or the natural voice service. */
   engine: SpeechEngine;
-  qwenVoice: string;
-  qwenLanguage: string;
+  naturalVoice: string;
+  naturalLanguage: string;
   /** null means "whatever voice the platform picks for the text's language". */
   voiceURI: string | null;
   rate: number;
@@ -31,13 +31,13 @@ export interface SpeechControlsType {
   supported: boolean;
   /** The browser has its own speech synthesis. */
   deviceSupported: boolean;
-  /** Qwen voices can be used here (the app has a Supabase backend). */
+  /** Natural voices can be used here (the app has a Supabase backend). */
   cloudAvailable: boolean;
   voices: SpeechSynthesisVoice[];
   prefs: SpeechPrefs;
   setEngine: (engine: SpeechEngine) => void;
-  setQwenVoice: (voice: string) => void;
-  setQwenLanguage: (language: string) => void;
+  setNaturalVoice: (voice: string) => void;
+  setNaturalLanguage: (language: string) => void;
   setVoiceURI: (voiceURI: string | null) => void;
   setRate: (rate: number) => void;
   setPitch: (pitch: number) => void;
@@ -47,7 +47,7 @@ export interface SpeechControlsType {
   activeId: string | null;
   label: string | null;
   error: string | null;
-  /** Waiting for Qwen audio to arrive. */
+  /** Waiting for natural-voice audio to arrive. */
   loading: boolean;
 
   speak: (request: SpeechRequest) => void;
