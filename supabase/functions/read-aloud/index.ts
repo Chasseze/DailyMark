@@ -1,32 +1,50 @@
-// Turns one piece of a note (600 characters at most) into natural speech with
-// Qwen TTS and keeps the audio in the private `note-audio` bucket. The file
-// name is a hash of the model, voice, language and exact text, so playing an
-// unchanged note again is served from storage and never calls Qwen twice.
+// Turns one piece of a note (600 characters at most) into natural speech and
+// keeps the audio in the private `note-audio` bucket. The file name is a hash
+// of the provider, voice, language and exact text, so playing an unchanged
+// note again is served from storage and never calls the voice service twice.
 // Editing a note only regenerates the pieces whose words changed.
 //
+// Provider: Google Cloud Text-to-Speech, Chirp 3 HD voices, by default. The
+// Qwen path is kept behind READ_ALOUD_PROVIDER=qwen in case Alibaba enables
+// the model on the account.
+//
 // Secrets (Supabase → Edge Functions → Secrets):
-//   DASHSCOPE_API_KEY      required. A Model Studio key from the Singapore
-//                          (international) region.
-//   DASHSCOPE_BASE_URL     optional, default https://dashscope-intl.aliyuncs.com
-//   READ_ALOUD_DAILY_CHARS optional, default 300000 characters per user per day
-//                          (about $3 at $0.10 per 10,000 characters).
+//   GOOGLE_TTS_API_KEY     required for Google. An API key from a Google Cloud
+//                          project with the Text-to-Speech API enabled,
+//                          restricted to that API.
+//   READ_ALOUD_PROVIDER    optional: "google" (default) or "qwen".
+//   DASHSCOPE_API_KEY      required for Qwen only.
+//   DASHSCOPE_BASE_URL     optional for Qwen, overrides QWEN_BASE_URL below.
+//   READ_ALOUD_DAILY_CHARS optional, default 300000 characters per user per day.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const MODEL = "qwen3-tts-flash";
-const MAX_TEXT = 600; // Qwen's per-request limit for qwen3-tts-flash.
+const MAX_TEXT = 600;
 const MAX_AUDIO_BYTES = 20 * 1024 * 1024;
 const BUCKET = "note-audio";
 const SIGNED_URL_SECONDS = 60 * 60;
 
-// Keep in step with src/lib/qwen-voices.ts.
-const VOICES = new Set([
+// Keep in step with src/lib/natural-voices.ts.
+const GOOGLE_VOICES = new Set([
+  "Aoede", "Kore", "Leda", "Zephyr", "Sulafat",
+  "Charon", "Puck", "Orus", "Fenrir", "Iapetus",
+]);
+const GOOGLE_DEFAULT_VOICE = "Aoede";
+const GOOGLE_LOCALES: Record<string, string> = {
+  Auto: "en-US", English: "en-US", French: "fr-FR", German: "de-DE",
+  Italian: "it-IT", Spanish: "es-ES", Portuguese: "pt-BR", Russian: "ru-RU",
+  Japanese: "ja-JP", Korean: "ko-KR", Chinese: "cmn-CN",
+};
+
+// Qwen (Alibaba Model Studio, Singapore). The shared dashscope-intl host
+// refused a workspace key with AccessDenied.Unpurchased, so the workspace's
+// own host is the default. Not a secret.
+const QWEN_MODEL = "qwen3-tts-flash";
+const QWEN_BASE_URL = "https://ws-mc2o4scc5wad1dde.ap-southeast-1.maas.aliyuncs.com";
+const QWEN_VOICES = new Set([
   "Jennifer", "Aiden", "Cherry", "Serena", "Ethan", "Neil",
   "Maia", "Kai", "Andre", "Elias", "Seren",
 ]);
-const LANGUAGES = new Set([
-  "Auto", "English", "Chinese", "French", "German", "Italian",
-  "Japanese", "Korean", "Portuguese", "Russian", "Spanish",
-]);
+const QWEN_DEFAULT_VOICE = "Jennifer";
 
 const headers = {
   "Access-Control-Allow-Origin": "*",
@@ -34,6 +52,14 @@ const headers = {
     "authorization, apikey, content-type, x-client-info",
   "Cache-Control": "no-store",
 };
+
+type Provider = "google" | "qwen";
+
+class VoiceError extends Error {
+  constructor(public code: string, message: string) {
+    super(message);
+  }
+}
 
 async function sha256(value: string): Promise<string> {
   const digest = await crypto.subtle.digest(
@@ -52,14 +78,113 @@ function decodeBase64(data: string): Uint8Array {
   return bytes;
 }
 
+function providerSetting(): Provider {
+  return Deno.env.get("READ_ALOUD_PROVIDER") === "qwen" ? "qwen" : "google";
+}
+
+function keyFor(provider: Provider): string | undefined {
+  return provider === "qwen"
+    ? Deno.env.get("DASHSCOPE_API_KEY")
+    : Deno.env.get("GOOGLE_TTS_API_KEY");
+}
+
+// Google: returns 24 kHz LINEAR16 audio, which comes back as a WAV file.
+async function speakWithGoogle(
+  apiKey: string,
+  text: string,
+  voice: string,
+  language: string,
+): Promise<Uint8Array> {
+  const locale = GOOGLE_LOCALES[language] ?? "en-US";
+  const response = await fetch(
+    "https://texttospeech.googleapis.com/v1/text:synthesize",
+    {
+      method: "POST",
+      headers: { "X-Goog-Api-Key": apiKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        input: { text },
+        voice: { languageCode: locale, name: `${locale}-Chirp3-HD-${voice}` },
+        audioConfig: { audioEncoding: "LINEAR16", sampleRateHertz: 24000 },
+      }),
+    },
+  );
+  const result = await response.json().catch(() => null);
+  if (!response.ok || typeof result?.audioContent !== "string") {
+    const status = String(result?.error?.status ?? response.status);
+    // Google's own reason, for the function logs. Never the key or the text.
+    console.error("google_tts_error", JSON.stringify({
+      status: response.status,
+      code: result?.error?.status ?? null,
+      message: String(result?.error?.message ?? "").slice(0, 300),
+    }));
+    throw new VoiceError(
+      "voice_error",
+      response.status === 401 || response.status === 403
+        ? `Google didn't accept the request (${status}). Check the API key and that the Text-to-Speech API is enabled.`
+        : `Google couldn't read this part (${status}). Try again in a moment.`,
+    );
+  }
+  return decodeBase64(result.audioContent);
+}
+
+async function speakWithQwen(
+  apiKey: string,
+  text: string,
+  voice: string,
+  language: string,
+): Promise<Uint8Array> {
+  const base = (Deno.env.get("DASHSCOPE_BASE_URL") || QWEN_BASE_URL)
+    .replace(/\/+$/, "");
+  const qwen = await fetch(
+    `${base}/api/v1/services/aigc/multimodal-generation/generation`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: QWEN_MODEL,
+        input: { text, voice, language_type: language },
+      }),
+    },
+  );
+  const result = await qwen.json().catch(() => null);
+  if (!qwen.ok || !result?.output?.audio) {
+    const code = String(result?.code ?? qwen.status).slice(0, 60);
+    // Qwen's own reason, for the function logs. Never the key or the text.
+    console.error("qwen_error", JSON.stringify({
+      status: qwen.status,
+      code: result?.code ?? null,
+      message: String(result?.message ?? "").slice(0, 300),
+      request_id: result?.request_id ?? null,
+    }));
+    throw new VoiceError(
+      "voice_error",
+      qwen.status === 401 || code === "InvalidApiKey"
+        ? "Qwen didn't accept the API key. Check DASHSCOPE_API_KEY."
+        : `Qwen couldn't read this part (${code}). Try again in a moment.`,
+    );
+  }
+  const { url, data } = result.output.audio as { url?: string; data?: string };
+  if (data) return decodeBase64(data);
+  if (url && url.startsWith("https://")) {
+    const file = await fetch(url);
+    if (!file.ok) throw new Error("audio download failed");
+    return new Uint8Array(await file.arrayBuffer());
+  }
+  throw new Error("no audio in response");
+}
+
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response(null, { headers });
   const reply = (body: unknown, status = 200) =>
     Response.json(body, { status, headers });
-  // A plain GET says whether the Qwen key is set, and nothing else, so a
-  // deploy can be checked without signing in or spending anything.
+  const provider = providerSetting();
+  // A plain GET says which provider is in use and whether its key is set, and
+  // nothing else, so a deploy can be checked without signing in.
   if (request.method === "GET")
-    return reply({ ok: true, configured: Boolean(Deno.env.get("DASHSCOPE_API_KEY")) });
+    return reply({ ok: true, provider, configured: Boolean(keyFor(provider)) });
   if (request.method !== "POST")
     return reply({ error: "Method not allowed" }, 405);
 
@@ -86,11 +211,15 @@ Deno.serve(async (request) => {
   } catch {
     return reply({ error: "Invalid request" }, 400);
   }
-  if (!text || text.length > MAX_TEXT || !VOICES.has(voice) ||
-    !LANGUAGES.has(language))
+  if (!text || text.length > MAX_TEXT || !(language in GOOGLE_LOCALES))
     return reply({ error: "Invalid request" }, 400);
+  // The app offers Google's voices; an unknown name gets the provider default.
+  if (provider === "google" && !GOOGLE_VOICES.has(voice))
+    voice = GOOGLE_DEFAULT_VOICE;
+  if (provider === "qwen" && !QWEN_VOICES.has(voice)) voice = QWEN_DEFAULT_VOICE;
 
-  const hash = await sha256(`${MODEL}\n${voice}\n${language}\n${text}`);
+  const model = provider === "qwen" ? QWEN_MODEL : "google-chirp3-hd";
+  const hash = await sha256(`${model}\n${voice}\n${language}\n${text}`);
   const path = `${user.id}/${hash}.wav`;
   const storage = db.storage.from(BUCKET);
 
@@ -99,11 +228,13 @@ Deno.serve(async (request) => {
   if (!cached.error && cached.data?.signedUrl)
     return reply({ url: cached.data.signedUrl, cached: true });
 
-  const apiKey = Deno.env.get("DASHSCOPE_API_KEY");
+  const apiKey = keyFor(provider);
   if (!apiKey)
     return reply({
       code: "not_configured",
-      error: "Qwen voices aren't set up yet. Add the DASHSCOPE_API_KEY secret.",
+      error: provider === "qwen"
+        ? "Qwen voices aren't set up yet. Add the DASHSCOPE_API_KEY secret."
+        : "Natural voices aren't set up yet. Add the GOOGLE_TTS_API_KEY secret.",
     }, 503);
 
   const limit = Number(Deno.env.get("READ_ALOUD_DAILY_CHARS")) || 300_000;
@@ -119,55 +250,22 @@ Deno.serve(async (request) => {
       error: "Today's read-aloud allowance is used up. It resets at midnight UTC.",
     }, 429);
 
-  const base = (Deno.env.get("DASHSCOPE_BASE_URL") ??
-    "https://dashscope-intl.aliyuncs.com").replace(/\/+$/, "");
   let audio: Uint8Array;
   try {
-    const qwen = await fetch(
-      `${base}/api/v1/services/aigc/multimodal-generation/generation`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: MODEL,
-          input: { text, voice, language_type: language },
-        }),
-      },
-    );
-    const result = await qwen.json().catch(() => null);
-    if (!qwen.ok || !result?.output?.audio) {
-      const code = String(result?.code ?? qwen.status).slice(0, 60);
-      return reply({
-        code: "qwen_error",
-        error: qwen.status === 401 || code === "InvalidApiKey"
-          ? "Qwen didn't accept the API key. Check DASHSCOPE_API_KEY."
-          : `Qwen couldn't read this part (${code}). Try again in a moment.`,
-      }, 502);
-    }
-    const { url, data } = result.output.audio as {
-      url?: string;
-      data?: string;
-    };
-    if (data) {
-      audio = decodeBase64(data);
-    } else if (url && url.startsWith("https://")) {
-      const file = await fetch(url);
-      if (!file.ok) throw new Error("audio download failed");
-      audio = new Uint8Array(await file.arrayBuffer());
-    } else {
-      throw new Error("no audio in response");
-    }
-  } catch {
+    audio = provider === "qwen"
+      ? await speakWithQwen(apiKey, text, voice, language)
+      : await speakWithGoogle(apiKey, text, voice, language);
+  } catch (err) {
+    if (err instanceof VoiceError)
+      return reply({ code: err.code, error: err.message }, 502);
+    console.error("voice_unreachable", String(err).slice(0, 300));
     return reply({
-      code: "qwen_error",
-      error: "Couldn't reach Qwen. Try again in a moment.",
+      code: "voice_error",
+      error: "Couldn't reach the voice service. Try again in a moment.",
     }, 502);
   }
   if (!audio.byteLength || audio.byteLength > MAX_AUDIO_BYTES)
-    return reply({ code: "qwen_error", error: "Qwen returned no audio." }, 502);
+    return reply({ code: "voice_error", error: "The voice service returned no audio." }, 502);
 
   const saved = await storage.upload(path, audio, {
     contentType: "audio/wav",

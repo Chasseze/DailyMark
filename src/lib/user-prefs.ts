@@ -16,10 +16,10 @@ export type UserPrefs = {
   notesMood?: NotesMood;
   focus?: boolean;
   speech?: {
-    /** "device" uses the browser's voices; "qwen" uses natural Qwen voices. */
-    engine?: "device" | "qwen";
-    qwenVoice?: string;
-    qwenLanguage?: string;
+    /** "device" uses the browser's voices; "natural" the read-aloud service. "qwen" is the older name for "natural". */
+    engine?: "device" | "natural" | "qwen";
+    naturalVoice?: string;
+    naturalLanguage?: string;
     voiceURI?: string | null;
     rate?: number;
     pitch?: number;

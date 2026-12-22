@@ -11,7 +11,7 @@ import { useMood } from "../context/mood-context";
 import { useNotes } from "../context/notes-context";
 import { useAuth } from "../context/auth-context";
 import { useSpeechControls } from "../context/speech-context";
-import { QWEN_LANGUAGES, QWEN_VOICES } from "../lib/qwen-voices";
+import { NATURAL_LANGUAGES, NATURAL_VOICES } from "../lib/natural-voices";
 import { useStreak } from "../hooks/useStreak";
 import { buildWeeklyReviewMarkdown } from "../lib/weekly-review";
 import {
@@ -334,7 +334,7 @@ export default function Settings() {
           <div className="mb-3 mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Read aloud voice type">
             {(
               [
-                { id: "qwen", label: "Natural voice", blurb: "Qwen, saved for free replays" },
+                { id: "natural", label: "Natural voice", blurb: "Google voice, saved for free replays" },
                 { id: "device", label: "Device voice", blurb: "Free, stays on this device" },
               ] as const
             ).map((option) => (
@@ -357,24 +357,24 @@ export default function Settings() {
             ))}
           </div>
         )}
-        {speech.prefs.engine === "qwen" ? (
+        {speech.prefs.engine === "natural" ? (
           <>
             <p className="mb-3 text-xs text-muted">
-              Notes are sent to Qwen to be spoken, and the audio is kept in your
+              Notes are sent to Google to be spoken, and the audio is kept in your
               account so playing an unchanged note again costs nothing.
             </p>
             <div className="flex gap-2">
               <div className="min-w-0 flex-1">
-                <label className="block text-xs text-muted" htmlFor="qwen-voice">
+                <label className="block text-xs text-muted" htmlFor="natural-voice">
                   Voice
                 </label>
                 <select
-                  id="qwen-voice"
-                  value={speech.prefs.qwenVoice}
-                  onChange={(e) => speech.setQwenVoice(e.target.value)}
+                  id="natural-voice"
+                  value={speech.prefs.naturalVoice}
+                  onChange={(e) => speech.setNaturalVoice(e.target.value)}
                   className="mt-1 w-full rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm text-ink-soft focus:border-accent/50 focus:outline-none"
                 >
-                  {QWEN_VOICES.map((voice) => (
+                  {NATURAL_VOICES.map((voice) => (
                     <option key={voice.id} value={voice.id}>
                       {voice.label}: {voice.blurb}
                     </option>
@@ -382,16 +382,16 @@ export default function Settings() {
                 </select>
               </div>
               <div className="w-32 shrink-0">
-                <label className="block text-xs text-muted" htmlFor="qwen-language">
+                <label className="block text-xs text-muted" htmlFor="natural-language">
                   Language
                 </label>
                 <select
-                  id="qwen-language"
-                  value={speech.prefs.qwenLanguage}
-                  onChange={(e) => speech.setQwenLanguage(e.target.value)}
+                  id="natural-language"
+                  value={speech.prefs.naturalLanguage}
+                  onChange={(e) => speech.setNaturalLanguage(e.target.value)}
                   className="mt-1 w-full rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm text-ink-soft focus:border-accent/50 focus:outline-none"
                 >
-                  {QWEN_LANGUAGES.map((tag) => (
+                  {NATURAL_LANGUAGES.map((tag) => (
                     <option key={tag} value={tag}>
                       {tag === "Auto" ? "Detect" : tag}
                     </option>
@@ -401,11 +401,11 @@ export default function Settings() {
             </div>
 
             <div className="mt-3 flex items-center justify-between text-xs text-muted">
-              <label htmlFor="qwen-rate">Speed</label>
+              <label htmlFor="natural-rate">Speed</label>
               <span className="text-accent-ink">{speech.prefs.rate.toFixed(2)}×</span>
             </div>
             <input
-              id="qwen-rate"
+              id="natural-rate"
               type="range"
               min={RATE_MIN}
               max={RATE_MAX}

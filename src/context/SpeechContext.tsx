@@ -12,12 +12,12 @@ import {
 } from "../lib/speech";
 import { markdownToPlainText } from "../lib/markdown";
 import {
-  DEFAULT_QWEN_LANGUAGE,
-  DEFAULT_QWEN_VOICE,
-  chunkForQwen,
-  isQwenLanguage,
-  isQwenVoice,
-} from "../lib/qwen-voices";
+  DEFAULT_NATURAL_LANGUAGE,
+  DEFAULT_NATURAL_VOICE,
+  chunkForNatural,
+  isNaturalLanguage,
+  isNaturalVoice,
+} from "../lib/natural-voices";
 import { CloudSpeechError, SILENT_WAV, fetchSpeechUrl } from "../lib/cloud-speech";
 import { isSupabaseConfigured } from "../lib/supabase";
 import {
@@ -55,18 +55,21 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
   // The account row is the only source of truth; patchPrefs updates it
   // optimistically, so there is no local copy to drift out of sync with it.
   const engineSetting = accountPrefs.speech?.engine;
-  const qwenVoiceSetting = accountPrefs.speech?.qwenVoice;
-  const qwenLanguageSetting = accountPrefs.speech?.qwenLanguage;
+  const naturalVoiceSetting = accountPrefs.speech?.naturalVoice;
+  const naturalLanguageSetting = accountPrefs.speech?.naturalLanguage;
   const voiceURISetting = accountPrefs.speech?.voiceURI;
   const rateSetting = accountPrefs.speech?.rate;
   const pitchSetting = accountPrefs.speech?.pitch;
   const prefs = useMemo<SpeechPrefs>(
     () => ({
-      engine: engineSetting === "qwen" && cloudAvailable ? "qwen" : "device",
-      qwenVoice: isQwenVoice(qwenVoiceSetting) ? qwenVoiceSetting : DEFAULT_QWEN_VOICE,
-      qwenLanguage: isQwenLanguage(qwenLanguageSetting)
-        ? qwenLanguageSetting
-        : DEFAULT_QWEN_LANGUAGE,
+      engine:
+        (engineSetting === "natural" || engineSetting === "qwen") && cloudAvailable
+          ? "natural"
+          : "device",
+      naturalVoice: isNaturalVoice(naturalVoiceSetting) ? naturalVoiceSetting : DEFAULT_NATURAL_VOICE,
+      naturalLanguage: isNaturalLanguage(naturalLanguageSetting)
+        ? naturalLanguageSetting
+        : DEFAULT_NATURAL_LANGUAGE,
       voiceURI: voiceURISetting ?? null,
       rate: clamp(Number(rateSetting) || 1, RATE_MIN, RATE_MAX),
       pitch: clamp(Number(pitchSetting) || 1, PITCH_MIN, PITCH_MAX),
@@ -74,15 +77,15 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
     [
       cloudAvailable,
       engineSetting,
-      qwenVoiceSetting,
-      qwenLanguageSetting,
+      naturalVoiceSetting,
+      naturalLanguageSetting,
       voiceURISetting,
       rateSetting,
       pitchSetting,
     ]
   );
-  // Device speech needs the browser engine; Qwen only needs the backend.
-  const supported = prefs.engine === "qwen" || deviceSupported;
+  // Device speech needs the browser engine; natural voices only need the backend.
+  const supported = prefs.engine === "natural" || deviceSupported;
   const [status, setStatus] = useState<SpeechStatus>("idle");
   const [activeId, setActiveId] = useState<string | null>(null);
   const [label, setLabel] = useState<string | null>(null);
@@ -113,6 +116,8 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   // The run and piece whose audio is currently loaded in the element.
   const loadedRef = useRef<{ run: number; index: number } | null>(null);
+  // Set once the device player exists: reads the rest with the device voice.
+  const deviceFallbackRef = useRef<((text: string) => void) | null>(null);
 
   useEffect(() => {
     prefsRef.current = prefs;
@@ -183,7 +188,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
   }, [deviceSupported, resetPlayer]);
 
   /**
-   * Plays the Qwen pieces from `from` onwards, one audio file each, fetching
+   * Plays the natural-voice pieces from `from` onwards, one audio file each, fetching
    * the next piece while the current one plays.
    */
   const startCloudRun = useCallback(
@@ -206,8 +211,8 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
 
       const requestFor = (index: number) => ({
         text: list[index],
-        voice: prefsRef.current.qwenVoice,
-        language: prefsRef.current.qwenLanguage,
+        voice: prefsRef.current.naturalVoice,
+        language: prefsRef.current.naturalLanguage,
       });
 
       const playAt = async (index: number) => {
@@ -247,6 +252,15 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
           if (run !== runRef.current) return;
           if (err instanceof DOMException && err.name === "NotAllowedError") {
             setError("Your browser blocked playback. Press play again to allow it.");
+          } else if (deviceFallbackRef.current) {
+            // The natural voice isn't available (no key yet, or the service
+            // refused): carry on with the device voice from this piece.
+            console.warn(
+              "Natural voice unavailable, using the device voice:",
+              err instanceof Error ? err.message : err
+            );
+            deviceFallbackRef.current(list.slice(index).join(" "));
+            return;
           } else if (err instanceof CloudSpeechError) {
             setError(err.message);
           } else {
@@ -369,6 +383,25 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
     [clearTimers, resetPlayer]
   );
 
+  useEffect(() => {
+    deviceFallbackRef.current = deviceSupported
+      ? (text: string) => {
+          const next = chunkForSpeech(text);
+          if (!next.length) {
+            resetPlayer();
+            return;
+          }
+          engineRef.current = "device";
+          audioRef.current?.pause();
+          chunksRef.current = next;
+          setChunks(next);
+          setLoading(false);
+          setLabel((current) => (current ? `${current} · device voice` : "Device voice"));
+          startRun(0);
+        }
+      : null;
+  }, [deviceSupported, resetPlayer, startRun]);
+
   const speak = useCallback(
     (request: SpeechRequest) => {
       const engine = prefsRef.current.engine;
@@ -379,7 +412,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
 
       const source =
         request.markdown === false ? request.text : markdownToPlainText(request.text);
-      const next = engine === "qwen" ? chunkForQwen(source) : chunkForSpeech(source);
+      const next = engine === "natural" ? chunkForNatural(source) : chunkForSpeech(source);
       if (!next.length) {
         setError("There's nothing to read here yet.");
         return;
@@ -395,7 +428,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
       setActiveId(request.id);
       setLabel(request.label);
 
-      if (engine === "qwen") {
+      if (engine === "natural") {
         // Start the element inside the tap so iOS lets it play once the audio
         // arrives a moment later.
         const audio = getAudio();
@@ -412,7 +445,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
   );
 
   const pause = useCallback(() => {
-    if (engineRef.current === "qwen") {
+    if (engineRef.current === "natural") {
       audioRef.current?.pause();
       setStatus("paused");
       return;
@@ -432,7 +465,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
   }, [deviceSupported]);
 
   const resume = useCallback(() => {
-    if (engineRef.current === "qwen") {
+    if (engineRef.current === "natural") {
       const audio = audioRef.current;
       const loaded = loadedRef.current;
       if (audio && loaded && loaded.run === runRef.current && loaded.index === indexRef.current) {
@@ -481,7 +514,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
         stop();
         return;
       }
-      if (engineRef.current === "qwen") startCloudRun(Math.max(0, next));
+      if (engineRef.current === "natural") startCloudRun(Math.max(0, next));
       else startRun(Math.max(0, next));
     },
     [startRun, startCloudRun, stop]
@@ -496,8 +529,8 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
       void patchPrefs({
         speech: {
           engine: next.engine,
-          qwenVoice: next.qwenVoice,
-          qwenLanguage: next.qwenLanguage,
+          naturalVoice: next.naturalVoice,
+          naturalLanguage: next.naturalLanguage,
           voiceURI: next.voiceURI,
           rate: next.rate,
           pitch: next.pitch,
@@ -510,12 +543,12 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
         stop();
         return;
       }
-      if (engineRef.current === "qwen") {
+      if (engineRef.current === "natural") {
         // Speed applies to the playing file; a new voice re-reads this piece.
         if (audioRef.current) audioRef.current.playbackRate = next.rate;
         if (
           statusRef.current === "speaking" &&
-          (next.qwenVoice !== before.qwenVoice || next.qwenLanguage !== before.qwenLanguage)
+          (next.naturalVoice !== before.naturalVoice || next.naturalLanguage !== before.naturalLanguage)
         ) {
           startCloudRun(indexRef.current);
         }
@@ -530,18 +563,18 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
 
   const setEngine = useCallback(
     (engine: SpeechEngine) =>
-      savePrefs({ ...prefsRef.current, engine: engine === "qwen" && cloudAvailable ? "qwen" : "device" }),
+      savePrefs({ ...prefsRef.current, engine: engine === "natural" && cloudAvailable ? "natural" : "device" }),
     [savePrefs, cloudAvailable]
   );
-  const setQwenVoice = useCallback(
-    (qwenVoice: string) => {
-      if (isQwenVoice(qwenVoice)) savePrefs({ ...prefsRef.current, qwenVoice });
+  const setNaturalVoice = useCallback(
+    (naturalVoice: string) => {
+      if (isNaturalVoice(naturalVoice)) savePrefs({ ...prefsRef.current, naturalVoice });
     },
     [savePrefs]
   );
-  const setQwenLanguage = useCallback(
-    (qwenLanguage: string) => {
-      if (isQwenLanguage(qwenLanguage)) savePrefs({ ...prefsRef.current, qwenLanguage });
+  const setNaturalLanguage = useCallback(
+    (naturalLanguage: string) => {
+      if (isNaturalLanguage(naturalLanguage)) savePrefs({ ...prefsRef.current, naturalLanguage });
     },
     [savePrefs]
   );
@@ -582,8 +615,8 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
       voices,
       prefs,
       setEngine,
-      setQwenVoice,
-      setQwenLanguage,
+      setNaturalVoice,
+      setNaturalLanguage,
       setVoiceURI,
       setRate,
       setPitch,
@@ -607,8 +640,8 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
       voices,
       prefs,
       setEngine,
-      setQwenVoice,
-      setQwenLanguage,
+      setNaturalVoice,
+      setNaturalLanguage,
       setVoiceURI,
       setRate,
       setPitch,
