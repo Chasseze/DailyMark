@@ -14,6 +14,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+      - run: node --test tests/read-aloud-csp.test.mjs
       - run: node --experimental-strip-types --test tests/google-auth.test.mjs
       - run: node --experimental-transform-types --test tests/google-read-aloud.test.mjs
       - run: python3 -B -m unittest discover -s tests -p "test_discovery.py"
