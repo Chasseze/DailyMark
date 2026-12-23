@@ -29,13 +29,38 @@ the first 1 million characters a month, then $30 per million.
 
 ## Setup (Google, the default)
 
-1. In the Google Cloud console, pick or create a project with billing on.
-2. Enable the **Cloud Text-to-Speech API** for that project.
-3. Under APIs & Services → Credentials, create an API key and restrict it to
-   the Cloud Text-to-Speech API.
-4. In Supabase → Edge Functions → Secrets, add `GOOGLE_TTS_API_KEY` with that
-   key. Never paste the key into a chat or commit it.
-5. In DailyMark, open Settings → Read aloud and pick **Natural voice**.
+If the Google key path returns 403 PERMISSION_DENIED, use the documented
+[Cloud Text-to-Speech OAuth authentication](https://docs.cloud.google.com/text-to-speech/docs/authentication).
+This branch supports a dedicated service account. Google recommends workload
+identity federation for external workloads when available. For a Supabase
+deployment without that setup, a dedicated service-account JSON credential is
+a supported alternative, with long-lived key handling risks.
+
+1. Select the Google Cloud project dedicated to DailyMark. Confirm it has active
+   billing and Cloud Text-to-Speech API enabled.
+2. In IAM & Admin → Service Accounts, create a dedicated identity for DailyMark
+   narration. Limit its permissions to those needed to consume the speech API
+   on that project, including Service Usage Consumer for the quota project;
+   do not assign Owner or Editor permissions. Follow the project administrator's
+   policies; do not bypass restrictions on credential creation.
+3. If a service-account JSON key is permitted, create one and store the entire
+   JSON directly in the existing private Supabase project's Edge Functions →
+   Secrets, under `GOOGLE_TTS_SERVICE_ACCOUNT_JSON`. Never paste the JSON into
+   chat, commit it, or put it in Vite client variables. Restrict access and
+   rotate or revoke the key if it is no longer needed.
+4. Deploy the updated `read-aloud` function to a test project. The OAuth secret
+   takes precedence over the existing `GOOGLE_TTS_API_KEY`; when no OAuth secret
+   is present the existing key behavior is unchanged. OAuth failures do not
+   silently retry the API key. Device voice fallback remains available.
+5. In Settings → Read aloud, select **Natural voice** and click **Hear a
+   sample**. Confirm the Edge Function returns 200 and no fallback warning
+   appears before rolling out to production. A configured-secret health check
+   does not prove authentication works.
+
+The server uses a short-lived OAuth access token and reuses it until shortly
+before expiry. It never returns the token or the service-account key to the app.
+The original per-user character cap and private audio cache remain unchanged.
+Review a spending limit before enabling live synthesis.
 
 Optional secrets:
 
@@ -55,7 +80,7 @@ The function logs the service's own error code and message (never the key or
 the text): look for `google_tts_error` or `qwen_error` in the function logs.
 
 - "Natural voices aren't set up yet": the key secret is missing.
-- "Google didn't accept the request": the key is wrong, restricted to another
-  API, or the Text-to-Speech API isn't enabled.
+- "Could not obtain Google service-account access": check the service-account configuration and validity of the credential.
+- "Google didn't accept the request": verify active billing, enabled API, project permissions, and credential restrictions.
 - "Read aloud isn't ready on the server yet": the migration hasn't been applied.
 - "Today's read-aloud allowance is used up": the daily cap was reached.
