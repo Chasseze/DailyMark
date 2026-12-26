@@ -1,46 +1,39 @@
 import { describe, expect, it } from "vitest";
-import { barAt, midiToHz } from "./quiz-music";
+import { FIRST_STEP, FUR_ELISE, LOOP_STEPS, midiToHz, notesAt } from "./quiz-music";
 
-function seeded(seed: number) {
-  let s = seed;
-  return () => {
-    s = (s * 1664525 + 1013904223) % 4294967296;
-    return s / 4294967296;
-  };
-}
+const names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const name = (midi: number) => `${names[midi % 12]}${Math.floor(midi / 12) - 1}`;
 
-describe("barAt", () => {
-  it("keeps every note in a soft middle range", () => {
-    const random = seeded(7);
-    let previous: number | null = null;
-    for (let i = 0; i < 64; i++) {
-      const bar = barAt(i, random, previous);
-      expect(bar.bass).toBeGreaterThanOrEqual(36);
-      expect(bar.bass).toBeLessThanOrEqual(48);
-      for (const n of bar.chord) expect(n).toBeGreaterThanOrEqual(52);
-      for (const n of bar.melody) {
-        expect(n).toBeGreaterThanOrEqual(64);
-        expect(n).toBeLessThanOrEqual(84);
-      }
-      if (bar.melody.length) previous = bar.melody[bar.melody.length - 1];
+describe("Für Elise score", () => {
+  it("opens with the famous E, D#, E, D#, E, B, D, C, A", () => {
+    const melody: string[] = [];
+    for (let step = FIRST_STEP; melody.length < 9; step++) {
+      for (const n of notesAt(step)) if (n.hand === "right") melody.push(name(n.midi));
+    }
+    expect(melody).toEqual(["E5", "D#5", "E5", "D#5", "E5", "B4", "D5", "C5", "A4"]);
+  });
+
+  it("fits every note inside one loop", () => {
+    for (const n of FUR_ELISE) {
+      expect(n.step).toBeGreaterThanOrEqual(0);
+      expect(n.step).toBeLessThan(LOOP_STEPS);
     }
   });
 
-  it("moves the melody by small steps", () => {
-    const random = seeded(3);
-    let previous: number | null = null;
-    for (let i = 0; i < 64; i++) {
-      const bar = barAt(i, random, previous);
-      for (const n of bar.melody) {
-        if (previous !== null) expect(Math.abs(n - previous)).toBeLessThanOrEqual(7);
-        previous = n;
+  it("keeps both hands in a soft middle range", () => {
+    for (const n of FUR_ELISE) {
+      if (n.hand === "left") {
+        expect(n.midi).toBeGreaterThanOrEqual(40);
+        expect(n.midi).toBeLessThanOrEqual(57);
+      } else {
+        expect(n.midi).toBeGreaterThanOrEqual(60);
+        expect(n.midi).toBeLessThanOrEqual(76);
       }
     }
   });
 
-  it("repeats its chord cycle every eight bars", () => {
-    const random = seeded(1);
-    expect(barAt(0, random, null).chord).toEqual(barAt(8, random, null).chord);
+  it("repeats every loop", () => {
+    expect(notesAt(5)).toEqual(notesAt(5 + LOOP_STEPS));
   });
 });
 

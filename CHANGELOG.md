@@ -4,6 +4,10 @@
 
 ### Daily quiz
 
+- **The quiz piano now plays Beethoven's Für Elise** — the opening section (bars 1 to 8, looped through its pickup) is written into `src/lib/quiz-music.ts` and played slowly and softly with the same in-browser piano, in place of the generated waltz. The composition is public domain and there is still no recording or download. Start, fade, mute and volume work as before
+
+### Daily quiz
+
 - **Soft piano while you answer** — a quiet, slow piano waltz plays during a quiz round. It starts when you tap Start (browsers block sound until a tap), fades out when the round ends, when you leave the page or when the tab is hidden, and a Music on/off button beside the question count turns it off. The choice is kept on your account (`prefs.quizMusic`). The music is generated in the browser with the Web Audio API from a fixed chord cycle and a wandering melody, so there is no audio file to download and no recording to license
 
 ### Read aloud

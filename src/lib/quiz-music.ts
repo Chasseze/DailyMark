@@ -1,71 +1,61 @@
 /**
  * Soft background piano for the daily quiz, made in the browser with the Web
  * Audio API. Nothing is downloaded and there is no recording to license: the
- * notes are generated here, a slow waltz in the manner of a classical
- * nocturne, from a fixed chord cycle and a gentle melody that wanders over it.
+ * notes of Beethoven's Für Elise (WoO 59, public domain) are written out
+ * below and played slowly and quietly, looping its opening section.
  *
  * Browsers only allow sound after a tap, so `start()` must be called from a
  * click handler the first time.
  */
 
-/** Beats per minute; each bar holds three beats. */
-export const TEMPO = 60;
+/** Seconds per sixteenth note: slower than usual, so it stays calm. */
+export const STEP_SECONDS = 0.3;
 /** Overall loudness, kept low so it stays in the background. */
 export const MUSIC_VOLUME = 0.09;
 
-/** MIDI note numbers. 60 is middle C. */
-type Bar = { bass: number; chord: number[]; melody: number[] };
-
-/**
- * Two-bar pairs that rock between neighbouring chords, the way a slow waltz
- * does: G major 7 and D major 7, then E minor 7 and A 7 back to D.
- */
-const CHORD_CYCLE: Array<{ bass: number; chord: number[]; scale: number[] }> = [
-  { bass: 43, chord: [59, 62, 66], scale: [71, 74, 76, 78, 79, 81] }, // Gmaj7
-  { bass: 38, chord: [57, 61, 66], scale: [69, 73, 74, 76, 78, 81] }, // Dmaj7
-  { bass: 43, chord: [59, 62, 66], scale: [71, 74, 76, 78, 79, 81] }, // Gmaj7
-  { bass: 38, chord: [57, 61, 66], scale: [69, 73, 74, 76, 78, 81] }, // Dmaj7
-  { bass: 40, chord: [55, 59, 62], scale: [67, 71, 74, 76, 78, 79] }, // Em7
-  { bass: 45, chord: [55, 61, 64], scale: [69, 73, 76, 79, 81] },     // A7
-  { bass: 43, chord: [59, 62, 66], scale: [71, 74, 78, 79, 81] },     // Gmaj7
-  { bass: 38, chord: [57, 61, 66], scale: [69, 73, 74, 78, 81] },     // Dmaj7
-];
-
-/**
- * The notes for bar `index`. `random` returns a number in [0, 1); passing a
- * seeded one makes the music repeatable in tests. The melody moves by small
- * steps from `previous`, rests now and then, and stays in a mid-high range.
- */
-export function barAt(
-  index: number,
-  random: () => number,
-  previous: number | null,
-): Bar {
-  const step = CHORD_CYCLE[index % CHORD_CYCLE.length];
-  const melody: number[] = [];
-  // Every other pair of bars breathes with no melody at all.
-  if (Math.floor(index / 8) % 2 === 1 && index % 8 >= 6) {
-    return { bass: step.bass, chord: step.chord, melody };
-  }
-  let at =
-    previous === null
-      ? Math.floor(step.scale.length / 2)
-      : nearestIndex(step.scale, previous);
-  const notes = random() < 0.35 ? 2 : 1;
-  for (let i = 0; i < notes; i++) {
-    const move = random() < 0.5 ? -1 : 1;
-    at = Math.min(step.scale.length - 1, Math.max(0, at + move));
-    melody.push(step.scale[at]);
-  }
-  return { bass: step.bass, chord: step.chord, melody };
+/** One note of the score. Times are in sixteenth notes; pitches are MIDI (60 = middle C). */
+export interface ScoreNote {
+  step: number;
+  midi: number;
+  steps: number;
+  hand: "right" | "left";
 }
 
-function nearestIndex(scale: number[], note: number): number {
-  let best = 0;
-  for (let i = 1; i < scale.length; i++) {
-    if (Math.abs(scale[i] - note) < Math.abs(scale[best] - note)) best = i;
-  }
-  return best;
+const R = (step: number, midi: number, steps = 1): ScoreNote => ({ step, midi, steps, hand: "right" });
+const L = (step: number, midi: number, steps = 1): ScoreNote => ({ step, midi, steps, hand: "left" });
+
+/**
+ * Für Elise, bars 1 to 8 in 3/8 (six sixteenths a bar), with the E–D♯ pickup
+ * at the end of bar 8 leading back into bar 1, so it loops seamlessly.
+ */
+export const FUR_ELISE: ScoreNote[] = [
+  // Bar 1
+  R(0, 76), R(1, 75), R(2, 76), R(3, 71), R(4, 74), R(5, 72),
+  // Bar 2: A minor
+  R(6, 69, 2), L(6, 45), L(7, 52), L(8, 57), R(9, 60), R(10, 64), R(11, 69),
+  // Bar 3: E major
+  R(12, 71, 2), L(12, 40), L(13, 52), L(14, 56), R(15, 64), R(16, 68), R(17, 71),
+  // Bar 4: A minor
+  R(18, 72, 2), L(18, 45), L(19, 52), L(20, 57), R(21, 64), R(22, 76), R(23, 75),
+  // Bar 5
+  R(24, 76), R(25, 75), R(26, 76), R(27, 71), R(28, 74), R(29, 72),
+  // Bar 6: A minor
+  R(30, 69, 2), L(30, 45), L(31, 52), L(32, 57), R(33, 60), R(34, 64), R(35, 69),
+  // Bar 7: E major
+  R(36, 71, 2), L(36, 40), L(37, 52), L(38, 56), R(39, 64), R(40, 72), R(41, 71),
+  // Bar 8: A minor, then the pickup back to bar 1
+  R(42, 69, 3), L(42, 45), L(43, 52), L(44, 57), R(46, 76), R(47, 75),
+];
+
+/** Length of one pass through the score, in sixteenths. */
+export const LOOP_STEPS = 48;
+/** Start on the pickup, the way the piece begins. */
+export const FIRST_STEP = 46;
+
+/** The notes that start on `step`, counting from the start of playback. */
+export function notesAt(step: number): ScoreNote[] {
+  const at = ((step % LOOP_STEPS) + LOOP_STEPS) % LOOP_STEPS;
+  return FUR_ELISE.filter((n) => n.step === at);
 }
 
 export function midiToHz(note: number): number {
@@ -104,9 +94,8 @@ export class QuizMusic {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private timer: number | null = null;
-  private nextBarTime = 0;
-  private barIndex = 0;
-  private lastMelody: number | null = null;
+  private nextStepTime = 0;
+  private stepIndex = FIRST_STEP;
   private playing = false;
 
   get isPlaying(): boolean {
@@ -144,7 +133,7 @@ export class QuizMusic {
     master.gain.cancelScheduledValues(now);
     master.gain.setValueAtTime(master.gain.value, now);
     master.gain.linearRampToValueAtTime(MUSIC_VOLUME, now + 2);
-    this.nextBarTime = now + 0.1;
+    this.nextStepTime = now + 0.1;
     this.schedule();
     this.timer = window.setInterval(() => this.schedule(), 250);
   }
@@ -176,22 +165,21 @@ export class QuizMusic {
     if (ctx) window.setTimeout(() => void ctx.close().catch(() => {}), 1000);
   }
 
-  /** Schedules bars a little ahead of time so playback never stutters. */
+  /** Schedules notes a little ahead of time so playback never stutters. */
   private schedule(): void {
     const ctx = this.ctx;
     if (!ctx || !this.playing) return;
-    const beat = 60 / TEMPO;
-    while (this.nextBarTime < ctx.currentTime + 1.5) {
-      const bar = barAt(this.barIndex, Math.random, this.lastMelody);
-      const t = this.nextBarTime;
-      this.note(bar.bass, t, beat * 3, 0.55);
-      for (const n of bar.chord) this.note(n, t + beat, beat * 2, 0.22);
-      bar.melody.forEach((n, i) => {
-        this.note(n, t + i * beat * 1.5, beat * 3, 0.42);
-      });
-      if (bar.melody.length) this.lastMelody = bar.melody[bar.melody.length - 1];
-      this.barIndex += 1;
-      this.nextBarTime += beat * 3;
+    while (this.nextStepTime < ctx.currentTime + 1.5) {
+      for (const n of notesAt(this.stepIndex)) {
+        this.note(
+          n.midi,
+          this.nextStepTime,
+          n.steps * STEP_SECONDS,
+          n.hand === "right" ? 0.42 : 0.24,
+        );
+      }
+      this.stepIndex += 1;
+      this.nextStepTime += STEP_SECONDS;
     }
   }
 
