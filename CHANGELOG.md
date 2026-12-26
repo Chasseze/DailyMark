@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Daily quiz
+
+- **Soft piano while you answer** — a quiet, slow piano waltz plays during a quiz round. It starts when you tap Start (browsers block sound until a tap), fades out when the round ends, when you leave the page or when the tab is hidden, and a Music on/off button beside the question count turns it off. The choice is kept on your account (`prefs.quizMusic`). The music is generated in the browser with the Web Audio API from a fixed chord cycle and a wandering melody, so there is no audio file to download and no recording to license
+
 ### Read aloud
 
 - **Natural voice now comes from Google (Chirp 3 HD)** — Alibaba refused `qwen3-tts-flash` for the account with `AccessDenied.Unpurchased`, so the `read-aloud` function speaks with Google Cloud Text-to-Speech by default (voice Aoede unless another is picked in Settings). Qwen stays available behind `READ_ALOUD_PROVIDER=qwen`. If the natural voice can't be used (no key yet, or the service refuses), the rest of the note carries on in the device voice instead of stopping. Errors from either service are written to the function logs, never with the key or the note's text. Setup is in `docs/read-aloud.md`

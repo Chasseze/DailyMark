@@ -15,6 +15,8 @@ export type UserPrefs = {
   theme?: Theme;
   notesMood?: NotesMood;
   focus?: boolean;
+  /** Soft piano during the daily quiz. Undefined means on. */
+  quizMusic?: boolean;
   speech?: {
     /** "device" uses the browser's voices; "natural" the read-aloud service. "qwen" is the older name for "natural". */
     engine?: "device" | "natural" | "qwen";
@@ -60,6 +62,7 @@ export function normalizePrefs(raw: unknown): UserPrefs {
     theme,
     notesMood,
     focus: typeof o.focus === "boolean" ? o.focus : undefined,
+    quizMusic: typeof o.quizMusic === "boolean" ? o.quizMusic : undefined,
     speech,
     reminder,
   };
@@ -74,6 +77,7 @@ export function mergePrefs(base: UserPrefs, patch: Partial<UserPrefs>): UserPref
     theme: patch.theme ?? base.theme,
     notesMood: patch.notesMood ?? base.notesMood,
     focus: patch.focus ?? base.focus,
+    quizMusic: patch.quizMusic ?? base.quizMusic,
     speech: patch.speech ? { ...base.speech, ...patch.speech } : base.speech,
     reminder: patch.reminder ? { ...base.reminder, ...patch.reminder } : base.reminder,
   };
