@@ -180,6 +180,10 @@ test("saved sources survive adaptation, sharing, export, unsave and mobile readi
   await expect(
     page.getByRole("heading", { name: "My evolving interpretation" }),
   ).toBeVisible();
+  // The toolbar's Listen button stays for "My version" and reads that note.
+  const listen = page.getByRole("button", { name: "Read aloud" });
+  await expect(listen).toHaveCount(1);
+  await expect(listen).toBeEnabled();
   await page.screenshot({
     path: "work/thought-version-desktop.png",
     fullPage: true,
@@ -188,6 +192,7 @@ test("saved sources survive adaptation, sharing, export, unsave and mobile readi
   await expect(
     page.getByRole("heading", { name: "My evolving interpretation" }),
   ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Read aloud" })).toBeVisible();
   await page.getByText("Compare with saved source", { exact: true }).click();
   await expect(page.getByRole("region", { name: "Highlighted changes" })).toBeVisible();
   expect(
