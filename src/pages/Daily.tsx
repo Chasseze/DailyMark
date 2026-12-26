@@ -6,6 +6,8 @@ import { useAuth } from "../context/auth-context";
 import { useNotes } from "../context/notes-context";
 import { useThoughts } from "../context/thoughts-context";
 import ReadAloudButton from "../components/ReadAloudButton";
+import { usePrefs } from "../context/prefs-context";
+import { QuizMusic, isQuizMusicSupported } from "../lib/quiz-music";
 import ReturnSection from "../components/ReturnSection";
 import { errorMessage, requireSupabase } from "../lib/supabase";
 import { buildWeeklyReviewMarkdown } from "../lib/weekly-review";
@@ -107,6 +109,40 @@ export default function Daily() {
   const [moodBusy, setMoodBusy] = useState(false);
 
   const [{ progress, questions }, setState] = useState(() => bootstrapProgress(key));
+
+  // Soft piano while a round is in play. It starts from a tap (browsers block
+  // sound until then), stops when the round ends or the page is left, and the
+  // mute choice is kept on the account.
+  const { prefs, patchPrefs } = usePrefs();
+  const musicOn = prefs.quizMusic !== false;
+  const musicSupported = useMemo(() => isQuizMusicSupported(), []);
+  const musicRef = useRef<QuizMusic | null>(null);
+  const inRound = progress.phase === "question" || progress.phase === "feedback";
+  const playMusic = useCallback(() => {
+    if (!musicSupported) return;
+    if (!musicRef.current) musicRef.current = new QuizMusic();
+    musicRef.current.start();
+  }, [musicSupported]);
+  useEffect(() => {
+    if (!inRound || !musicOn) musicRef.current?.stop();
+  }, [inRound, musicOn]);
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden") musicRef.current?.stop();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      musicRef.current?.dispose();
+      musicRef.current = null;
+    };
+  }, []);
+  const toggleMusic = () => {
+    const next = !musicOn;
+    void patchPrefs({ quizMusic: next });
+    if (next && inRound) playMusic();
+    else musicRef.current?.stop();
+  };
 
   // The cloze pool needs whole note bodies, which the notes list does not carry,
   // so it is fetched once and reused for every round and replay.
@@ -303,6 +339,7 @@ export default function Daily() {
   const questionKey = `${progress.attempt}-${progress.index}`;
 
   const startQuiz = () => {
+    if (musicOn) playMusic();
     update({
       ...progress,
       index: 0,
@@ -314,6 +351,8 @@ export default function Daily() {
 
   const choose = (opt: string) => {
     if (progress.phase !== "question" || progress.selected || !current) return;
+    // A round restored after a reload has had no tap yet, so start here.
+    if (musicOn) playMusic();
     const correct = opt === current.answer;
     update({
       ...progress,
@@ -361,7 +400,10 @@ export default function Daily() {
   };
 
   /** A new attempt draws a different mix from the same source for the same day. */
-  const playAgain = () => startRound(source, progress.attempt + 1, "question");
+  const playAgain = () => {
+    if (musicOn) playMusic();
+    startRound(source, progress.attempt + 1, "question");
+  };
 
   /** Switching source resets to a fresh unplayed round rather than mid-round. */
   const selectSource = (next: QuizSource) => {
@@ -539,6 +581,21 @@ export default function Daily() {
             <span className="text-xs text-muted">
               {progress.index + 1} / {total}
             </span>
+          )}
+          {musicSupported && progress.phase !== "results" && (
+            <button
+              type="button"
+              onClick={toggleMusic}
+              aria-pressed={musicOn}
+              aria-label={musicOn ? "Turn quiz music off" : "Turn quiz music on"}
+              title={musicOn ? "Music on" : "Music off"}
+              className={
+                "ml-auto rounded-lg px-2 py-1 text-xs font-medium transition-colors hover:bg-surface-2 " +
+                (musicOn ? "text-accent-ink" : "text-muted")
+              }
+            >
+              {musicOn ? "♪ Music on" : "♪ Music off"}
+            </button>
           )}
           {progress.attempt > 0 && progress.phase === "ready" && (
             <span className="text-xs text-muted">Round {progress.attempt + 1}</span>
