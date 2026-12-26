@@ -64,9 +64,14 @@ function ThoughtArticle({ thought }: { thought: Thought }) {
     createPersonalVersion,
     personalReady,
   } = useThoughts();
-  const { ensureNote, createNoteShare } = useNotes();
+  const { ensureNote, createNoteShare, notes, trash } = useNotes();
   const source = sources.get(thought.id);
   const [version, setVersion] = useState<"source" | "mine">("source");
+  // The note behind "My version", once PersonalThoughtVersion has loaded it.
+  const myNoteId = source?.note_id ?? null;
+  const myNote = myNoteId
+    ? (notes.find((n) => n.id === myNoteId) ?? trash.find((n) => n.id === myNoteId))
+    : undefined;
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [shareState, setShareState] = useState<"idle" | "copied">("idle");
@@ -258,15 +263,25 @@ function ThoughtArticle({ thought }: { thought: Thought }) {
           <ChevronIcon direction="right" />
         </button>
         <div className="min-w-0 flex-1" />
-        {version === "source" && (
-          <ReadAloudButton
-            request={{
-              id: "thought:" + thought.id,
-              label: thought.title,
-              text: spoken,
-            }}
-          />
-        )}
+        {/* One Listen button in the toolbar for both versions: it reads
+            whichever one is on screen. */}
+        <ReadAloudButton
+          request={
+            version === "mine" && myNoteId
+              ? {
+                  id: "note:" + myNoteId,
+                  label: myNote?.title || thought.title,
+                  text: myNote?.bodyLoaded
+                    ? [myNote.title, myNote.content].join("\n\n")
+                    : "",
+                }
+              : {
+                  id: "thought:" + thought.id,
+                  label: thought.title,
+                  text: spoken,
+                }
+          }
+        />
         <button
           type="button"
           onClick={() => void handleShare()}
@@ -512,13 +527,6 @@ function PersonalThoughtVersion({ noteId }: { noteId: string }) {
         <h1 className="note-title text-2xl text-ink">
           {note.title || "Untitled"}
         </h1>
-        <ReadAloudButton
-          request={{
-            id: "note:" + noteId,
-            label: note.title || "Untitled",
-            text: [note.title, note.content].join("\n\n"),
-          }}
-        />
         <Link
           to={`/notes/${noteId}${note.deleted_at ? "" : "/edit"}`}
           className="min-h-11 rounded-xl bg-accent-soft px-4 py-3 text-sm font-medium text-accent-ink"
